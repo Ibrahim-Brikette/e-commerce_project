@@ -3,6 +3,7 @@
     using Microsoft.EntityFrameworkCore;
     using e_commerce.Models.Entities;
     using e_commerce.Repositories;
+    using e_commerce.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +22,9 @@ var builder = WebApplication.CreateBuilder(args);
     builder.Services.AddScoped<IOrderRepository, OrderRepository>();
     builder.Services.AddScoped<ICartRepository, CartRepository>();
     builder.Services.AddScoped<IWishListRepository, WishListRepository>();
+    builder.Services.AddScoped<IProductService, ProductService>();
+    builder.Services.AddScoped<IBrandService, BrandService>();
+    builder.Services.AddScoped<ICategoryService, CategoryService>();
 
 var app = builder.Build();
 
