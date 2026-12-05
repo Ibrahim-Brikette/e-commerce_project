@@ -1,15 +1,15 @@
-﻿namespace e_commerce.Models.Entities
-{
-    public class Adress
-    {
-        public int Id { get; set; }
-        public string? Street { get; set; }
-        public string City { get; set; }
-        public string PostalCode { get; set; }
-        public string Country { get; set; }
-        private bool IsDefault { get; set; }
+﻿namespace e_commerce.Models.Entities;
 
-        //Navigation Properties
-        public ICollection<Order> OrderItems { get; set; } = new List<Order>();
-    }
+public class Adress
+{
+    public int Id { get; set; }
+    public Guid UserId { get; set; }
+    public string? Street { get; set; }
+    public string City { get; set; } = string.Empty;
+    public string PostalCode { get; set; } = string.Empty;
+    public string Country { get; set; } = string.Empty;
+    public bool IsDefault { get; set; }
+
+    public User? User { get; set; }
+    public ICollection<Order> OrderItems { get; set; } = new List<Order>();
 }

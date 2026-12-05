@@ -141,6 +141,9 @@ namespace e_commerce.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PostalCode")
                         .IsRequired()
                         .HasColumnType("text");
@@ -148,7 +151,7 @@ namespace e_commerce.Migrations
                     b.Property<string>("Street")
                         .HasColumnType("text");
 
-                    b.Property<Guid?>("UserId")
+                    b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
@@ -763,9 +766,13 @@ namespace e_commerce.Migrations
 
             modelBuilder.Entity("e_commerce.Models.Entities.Adress", b =>
                 {
-                    b.HasOne("e_commerce.Models.Entities.User", null)
+                    b.HasOne("e_commerce.Models.Entities.User", "User")
                         .WithMany("Reviews")
-                        .HasForeignKey("UserId");
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("e_commerce.Models.Entities.Cart", b =>
