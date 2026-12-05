@@ -73,6 +73,10 @@ builder.Services.AddScoped<IWishListRepository, WishListRepository>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IBrandService, BrandService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<ICartService, CartService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IWishListService, WishListService>();
+builder.Services.AddScoped<IAddressService, AddressService>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IUserActionTokenRepository, UserActionTokenRepository>();
 

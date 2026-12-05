@@ -1,0 +1,16 @@
+using e_commerce.Models.Entities;
+using e_commerce.Models.Entities.Enums;
+namespace e_commerce.Services;
+
+public interface IOrderService
+{
+    Task<Order> CreateFromCartAsync(Guid userId, int addressId);
+    Task<Order?> GetOrderAsync(Guid userId, Guid orderId);
+    Task<List<Order>> GetUserOrdersAsync(Guid userId);
+    Task<bool> CancelAsync(Guid userId, Guid orderId);
+
+    // admin side
+    Task<Order?> GetOrderForAdminAsync(Guid orderId);
+    Task<bool> UpdateStatusAsync(Guid orderId, OrderStatus newStatus);
+    Task<bool> UpdatePaymentStatusAsync(Guid orderId, PaymentStatus newStatus);
+}
