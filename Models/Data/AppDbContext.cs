@@ -88,6 +88,17 @@ namespace e_commerce.Models.Data
             // Only keep this if UserRole does NOT inherit from IdentityUserRole<Guid>
             modelBuilder.Entity<UserRole>()
                 .HasKey(rp => new { rp.RoleId, rp.UserId });
+            modelBuilder.Entity<UserActionToken>(entity =>
+            {
+                entity.HasKey(t => t.Id);
+                entity.HasIndex(t => t.TokenHash).IsUnique();
+                entity.Property(t => t.TokenHash).HasMaxLength(128).IsRequired();
+
+                entity.HasOne(t => t.User)
+                    .WithMany(u => u.ActionTokens)
+                    .HasForeignKey(t => t.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
         }
 
         //public DbSet<User> User => Set<User>();
@@ -95,7 +106,7 @@ namespace e_commerce.Models.Data
         //since IdentityDbContext<User, Role, Guid> already exposes Users and Roles
         public DbSet<Permission> Permissions => Set<Permission>();
         public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
-        public DbSet<UserRole> UserRole => Set<UserRole>();
+        
         public DbSet<Product> Products => Set<Product>();
         public DbSet<Brand> Brands => Set<Brand>();
         public DbSet<Category> Categories => Set<Category>();
@@ -106,5 +117,11 @@ namespace e_commerce.Models.Data
         public DbSet<CartItem> CartItems => Set<CartItem>();
         public DbSet<WhishItem> WhishItems => Set<WhishItem>();
         public DbSet<WhishList> WhishLists => Set<WhishList>();
+        public DbSet<Cart> Carts => Set<Cart>();
+        public DbSet<Order> Orders => Set<Order>();
+        public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+        public DbSet<UserActionToken> UserActionTokens => Set<UserActionToken>();
+
+
     }
 }
