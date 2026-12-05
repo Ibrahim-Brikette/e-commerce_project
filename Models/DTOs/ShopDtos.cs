@@ -6,6 +6,9 @@ public record UpdateQuantityRequest(int Quantity);
 public record CreateOrderRequest(int AddressId);
 public record AddWishItemRequest(Guid ProductId);
 public record AddressRequest(string? Street, string City, string PostalCode, string Country, bool IsDefault);
+public record OrderSummaryDto(Guid Id, DateTime OrderDate, string Status, string PaymentStatus, decimal TotalAmount);
+public record WishItemDto(Guid ProductId, string? ProductName, decimal? ProductPrice, DateTime AddedAt);
+public record WishListDto(Guid Id, DateTime CreatedAt, List<WishItemDto> Items);
 
 // responses
 public record CartItemDto(Guid Id, Guid ProductId, string? ProductName, decimal UnitPrice, int Quantity, decimal LineTotal);
