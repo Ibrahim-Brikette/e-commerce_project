@@ -1,4 +1,5 @@
-﻿using e_commerce.Models.Entities;
+﻿using e_commerce.Models.DTOs.Auth;
+using e_commerce.Models.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -51,6 +52,13 @@ namespace e_commerce.Services
                
                 
             }
+            // Permissions given directly to this user by an admin (AspNetUserClaims)
+            var userClaims = await _userManager.GetClaimsAsync(user);
+            claims.AddRange(userClaims.Where(c => c.Type == Permissions.ClaimType));
+
+            // A permission can come from several roles and from the user: keep each one once
+            claims = claims.DistinctBy(c => (c.Type, c.Value)).ToList();
+
             var descriptor = new SecurityTokenDescriptor
             {
                 Subject = new ClaimsIdentity(claims),

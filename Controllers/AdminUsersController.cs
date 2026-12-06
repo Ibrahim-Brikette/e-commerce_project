@@ -31,4 +31,19 @@ public class AdminUsersController : ControllerBase
         var result = await _authService.AdminUnlockUserAsync(userId);
         return StatusCode(result.StatusCode, result);
     }
+
+    // Permanently blocks the account and logs the user out everywhere. Only admins can do this.
+    [HttpPost("{userId:guid}/ban")]
+    public async Task<IActionResult> BanUser(Guid userId)
+    {
+        var result = await _authService.AdminBanUserAsync(userId);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    [HttpPost("{userId:guid}/unban")]
+    public async Task<IActionResult> UnbanUser(Guid userId)
+    {
+        var result = await _authService.AdminUnbanUserAsync(userId);
+        return StatusCode(result.StatusCode, result);
+    }
 }

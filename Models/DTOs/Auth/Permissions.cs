@@ -14,6 +14,12 @@
             public const string Manage = "Permissions.Users.Manage";
         }
 
+        // Assigning roles and permissions (api/admin/roles, api/admin/users/{id}/roles|permissions)
+        public static class Roles
+        {
+            public const string Manage = "Permissions.Roles.Manage";
+        }
+
         // Add or keep your other modules (Products, Orders, etc.) here...
 
         public static IEnumerable<string> GetAll() =>
