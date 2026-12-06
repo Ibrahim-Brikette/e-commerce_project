@@ -1,0 +1,56 @@
+﻿@model LoginViewModel
+@{
+    ViewData["Title"] = "Log in";
+    ViewData["HideChrome"] = true;
+    ViewData["AsideTitle"] = "Welcome back.";
+}
+
+<div class="auth">
+    <partial name="_AuthAside" />
+
+    <section class="auth-main">
+        <div class="auth-card">
+            <header class="auth-head">
+                <h1>Log in</h1>
+                <p>New here? <a asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl">Create an account</a></p>
+            </header>
+
+            <form asp-action="Login" method="post" class="form" data-loading-text="Logging in…" novalidate>
+                <input type="hidden" asp-for="ReturnUrl" />
+
+                <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+                @if (Model.ShowResendLink)
+                {
+                    <p class="alert alert-info">
+                        Didn't get the email?
+                        <a asp-action="ResendVerification" asp-route-email="@Model.Email">Send a new verification link</a>
+                    </p>
+                }
+
+                <div class="field">
+                    <label asp-for="Email"></label>
+                    <input asp-for="Email" type="email" autocomplete="username" placeholder="you@example.com" autofocus />
+                    <span asp-validation-for="Email" class="field-error"></span>
+                </div>
+
+                <div class="field">
+                    <div class="label-row">
+                        <label asp-for="Password"></label>
+                        <a class="small-link" asp-action="ForgotPassword" asp-route-email="@Model.Email">Forgot password?</a>
+                    </div>
+                    <div class="password-wrap">
+                        <input asp-for="Password" autocomplete="current-password" placeholder="Your password" />
+                        <button type="button" class="toggle-password" data-toggle-password aria-label="Show password">Show</button>
+                    </div>
+                    <span asp-validation-for="Password" class="field-error"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">Log in</button>
+            </form>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

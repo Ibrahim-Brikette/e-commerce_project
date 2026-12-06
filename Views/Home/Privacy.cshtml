@@ -1,6 +1,9 @@
 ﻿@{
-    ViewData["Title"] = "Privacy Policy";
+    ViewData["Title"] = "Privacy and terms";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<section class="container prose">
+    <h1>@ViewData["Title"]</h1>
+    <p>This page will describe how @ShopInfo.Name uses your personal data and the terms of use of the shop.</p>
+    <p>Your password is never stored in clear text, and card payments are handled by Stripe: card numbers never reach our servers.</p>
+</section>

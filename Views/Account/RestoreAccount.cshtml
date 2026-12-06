@@ -1,0 +1,17 @@
+﻿@model NewPasswordViewModel
+@{
+    ViewData["Title"] = "Restore your account";
+    ViewData["HideChrome"] = true;
+    ViewData["Action"] = "RestoreAccount";
+    ViewData["Heading"] = "Restore your account";
+    ViewData["Intro"] = "Your account was locked after several wrong passwords. Choose a new password to unlock it now.";
+    ViewData["Button"] = "Unlock my account";
+    ViewData["AsideTitle"] = "Your account is safe.";
+    ViewData["AsideText"] = "We locked it to stop someone from guessing your password.";
+}
+
+<partial name="_NewPasswordForm" model="Model" view-data="ViewData" />
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

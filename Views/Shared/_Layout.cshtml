@@ -1,50 +1,70 @@
-﻿<!DOCTYPE html>
+﻿@{
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    var email = User.FindFirst("email")?.Value;
+    var displayName = string.IsNullOrEmpty(email) ? "My account" : email.Split('@')[0];
+    var initial = string.IsNullOrEmpty(displayName) ? "?" : displayName.Substring(0, 1).ToUpperInvariant();
+    var hideChrome = ViewData["HideChrome"] as bool? == true; // auth pages: minimal header, no footer
+}
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - e_commerce</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <title>@ViewData["Title"] · @ShopInfo.Name</title>
+    <link rel="icon" href="~/favicon.ico" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/e_commerce.styles.css" asp-append-version="true" />
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">e_commerce</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
+<body class="@(hideChrome ? "page-auth" : "")">
+    <header class="site-header">
+        <div class="container header-inner">
+            <a class="brand" asp-controller="Home" asp-action="Index" aria-label="@ShopInfo.Name home">
+                <span class="brand-mark" aria-hidden="true">@ShopInfo.Name.Substring(0, 1)</span>
+                <span class="brand-name">@ShopInfo.Name</span>
+            </a>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - e_commerce - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            @if (!hideChrome)
+            {
+                <nav class="main-nav" aria-label="Main">
+                    <a asp-controller="Home" asp-action="Index">Shop</a>
+                </nav>
+            }
+
+            <div class="header-actions">
+                @if (signedIn)
+                {
+                    <span class="user-chip" title="@email">
+                        <span class="avatar" aria-hidden="true">@initial</span>
+                        <span class="user-name">@displayName</span>
+                    </span>
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="inline-form">
+                        <button type="submit" class="btn btn-ghost btn-sm">Log out</button>
+                    </form>
+                }
+                else
+                {
+                    <a class="btn btn-ghost btn-sm" asp-controller="Account" asp-action="Login">Log in</a>
+                    <a class="btn btn-primary btn-sm" asp-controller="Account" asp-action="Register">Create account</a>
+                }
+            </div>
         </div>
-    </footer>
+    </header>
+
+    <main role="main">
+        @RenderBody()
+    </main>
+
+    @if (!hideChrome)
+    {
+        <footer class="site-footer">
+            <div class="container footer-inner">
+                <span>&copy; @DateTime.UtcNow.Year @ShopInfo.Name</span>
+                <a asp-controller="Home" asp-action="Privacy">Privacy</a>
+            </div>
+        </footer>
+    }
+
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
+    <script src="~/js/site.js" asp-append-version="true"></script>
 </body>
 </html>

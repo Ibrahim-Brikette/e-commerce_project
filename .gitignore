@@ -67,3 +67,6 @@ nunit-*.xml
 
 # Uploaded product photos (created while the app runs)
 wwwroot/uploads/
+
+# Claude desktop app settings for this folder (local only)
+.claude/
