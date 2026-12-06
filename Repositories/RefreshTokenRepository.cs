@@ -44,8 +44,12 @@ namespace e_commerce.Repositories
                 .Where(rt => rt.UserId == userId && !rt.IsRevoked)
                 .ToListAsync();
 
+            var now = DateTime.UtcNow;
             foreach (var t in tokens)
+            {
                 t.IsRevoked = true;
+                t.RevokedAtUtc = now;
+            }
         }
 
         public async Task SaveChangesAsync()

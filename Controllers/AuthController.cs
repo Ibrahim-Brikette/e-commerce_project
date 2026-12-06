@@ -1,5 +1,7 @@
-﻿using e_commerce.DTOs.Auth;
+﻿using System.Security.Claims;
+using e_commerce.DTOs.Auth;
 using e_commerce.Services.Auth;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -9,6 +11,10 @@ namespace e_commerce.Controllers;
 [Route("api/auth")]
 public class AuthController : ControllerBase
 {
+    private const string RefreshCookieName = "refreshToken";
+    // The cookie is only sent to /api/auth/* (refresh, logout), not with every request
+    private const string RefreshCookiePath = "/api/auth";
+
     private readonly IAuthService _authService;
 
     public AuthController(IAuthService authService) => _authService = authService;
@@ -44,15 +50,47 @@ public class AuthController : ControllerBase
         if (!result.Succeeded || result.Data is null)
             return StatusCode(result.StatusCode, new { result.Message, result.Errors });
 
-        Response.Cookies.Append("refreshToken", result.Data.RefreshToken, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = true,
-            SameSite = SameSiteMode.Strict,
-            Expires = result.Data.RefreshTokenExpiresUtc
-        });
-
+        SetRefreshCookie(result.Data);
         return Ok(new { accessToken = result.Data.AccessToken });
+    }
+
+    // Exchanges the refresh cookie for a new access token, and rotates the refresh token
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh()
+    {
+        var result = await _authService.RefreshAsync(Request.Cookies[RefreshCookieName]);
+        if (!result.Succeeded || result.Data is null)
+        {
+            DeleteRefreshCookie();
+            return StatusCode(result.StatusCode, new { result.Message });
+        }
+
+        SetRefreshCookie(result.Data);
+        return Ok(new { accessToken = result.Data.AccessToken });
+    }
+
+    // Ends the current session only. Works even if the access token has already expired.
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        var result = await _authService.LogoutAsync(Request.Cookies[RefreshCookieName]);
+        DeleteRefreshCookie();
+        return StatusCode(result.StatusCode, result);
+    }
+
+    // Ends every session of the logged-in user (all devices)
+    [HttpPost("logout-all")]
+    [Authorize]
+    public async Task<IActionResult> LogoutAll()
+    {
+        // MapInboundClaims = false, so the user id stays in the raw "sub" claim
+        var sub = User.FindFirstValue("sub");
+        if (!Guid.TryParse(sub, out var userId))
+            return Unauthorized();
+
+        var result = await _authService.LogoutAllAsync(userId);
+        DeleteRefreshCookie();
+        return StatusCode(result.StatusCode, result);
     }
 
     [HttpPost("forgot-password")]
@@ -75,5 +113,29 @@ public class AuthController : ControllerBase
     {
         var result = await _authService.RestoreAccountAsync(dto);
         return StatusCode(result.StatusCode, result);
+    }
+
+    private void SetRefreshCookie(AuthTokensDto tokens)
+    {
+        Response.Cookies.Append(RefreshCookieName, tokens.RefreshToken, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Path = RefreshCookiePath,
+            Expires = tokens.RefreshTokenExpiresUtc
+        });
+    }
+
+    private void DeleteRefreshCookie()
+    {
+        // Path must match the one used when setting the cookie, or the browser keeps it
+        Response.Cookies.Delete(RefreshCookieName, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Path = RefreshCookiePath
+        });
     }
 }

@@ -4,8 +4,7 @@ public enum ActionTokenPurpose
 {
     EmailVerification = 1,
     PasswordReset = 2,
-    RestoreLockout6 = 3,
-    RestoreLockout8 = 4
+    AccountRestore = 3
 }
 
 public class UserActionToken

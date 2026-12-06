@@ -81,13 +81,20 @@ namespace e_commerce.Models.Data
                 .HasOne(p => p.FragranceDetails)
                 .WithOne(fd => fd.Product)
                 .HasForeignKey<FragranceDetails>(fd => fd.ProductId);
+ 
+            // Refresh tokens are looked up by their hash on every refresh/logout: unique index
+            modelBuilder.Entity<RefreshToken>(entity =>
+            {
+                entity.HasIndex(t => t.TokenHash).IsUnique();
+                entity.Property(t => t.TokenHash).HasMaxLength(128).IsRequired();
+                entity.Property(t => t.ReplacedByTokenHash).HasMaxLength(128);
 
-            modelBuilder.Entity<RolePermission>()
-                .HasKey(rp => new { rp.RoleId, rp.PermissionId });
+                entity.HasOne(t => t.User)
+                    .WithMany(u => u.RefreshTokens)
+                    .HasForeignKey(t => t.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
 
-            // Only keep this if UserRole does NOT inherit from IdentityUserRole<Guid>
-            modelBuilder.Entity<UserRole>()
-                .HasKey(rp => new { rp.RoleId, rp.UserId });
             modelBuilder.Entity<UserActionToken>(entity =>
             {
                 entity.HasKey(t => t.Id);
@@ -104,8 +111,7 @@ namespace e_commerce.Models.Data
         //public DbSet<User> User => Set<User>();
         //public DbSet<Role> Role => Set<Role>();
         //since IdentityDbContext<User, Role, Guid> already exposes Users and Roles
-        public DbSet<Permission> Permissions => Set<Permission>();
-        public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+     
         
         public DbSet<Product> Products => Set<Product>();
         public DbSet<Brand> Brands => Set<Brand>();
