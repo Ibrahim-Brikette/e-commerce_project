@@ -5,7 +5,7 @@ namespace e_commerce.Services;
 
 public interface IOrderService
 {
-    Task<Order> CreateFromCartAsync(Guid userId, int addressId);
+    Task<Order> CreateFromCartAsync(Guid userId, int addressId, PaymentMethod paymentMethod = PaymentMethod.Cash);
     Task<Order?> GetOrderAsync(Guid userId, Guid orderId);
     Task<List<Order>> GetUserOrdersAsync(Guid userId);
     Task<bool> CancelAsync(Guid userId, Guid orderId);

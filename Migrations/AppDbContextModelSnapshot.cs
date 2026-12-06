@@ -323,6 +323,12 @@ namespace e_commerce.Migrations
                     b.Property<DateTime>("OrderDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PaymentMethod")
+                        .HasColumnType("integer");
+
                     b.Property<int>("PaymentStatus")
                         .HasColumnType("integer");
 
@@ -344,6 +350,10 @@ namespace e_commerce.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<string>("StripeSessionId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
@@ -354,6 +364,8 @@ namespace e_commerce.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AdressId");
+
+                    b.HasIndex("StripeSessionId");
 
                     b.HasIndex("UserId");
 

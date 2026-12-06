@@ -120,6 +120,9 @@ namespace e_commerce.Models.Data
             modelBuilder.Entity<OrderItem>().Property(oi => oi.VariantLabel).HasMaxLength(100).IsRequired();
             modelBuilder.Entity<Product>().Property(p => p.Price).HasPrecision(18, 2);
             modelBuilder.Entity<Order>().Property(o => o.TotalAmount).HasPrecision(18, 2);
+            // Card payments: the return page finds the order by its Stripe session id
+            modelBuilder.Entity<Order>().Property(o => o.StripeSessionId).HasMaxLength(255);
+            modelBuilder.Entity<Order>().HasIndex(o => o.StripeSessionId);
             modelBuilder.Entity<OrderItem>().Property(oi => oi.UnitPrice).HasPrecision(18, 2);
             modelBuilder.Entity<OrderItem>().Property(oi => oi.SubTotal).HasPrecision(18, 2);
 

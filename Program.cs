@@ -5,6 +5,7 @@ using e_commerce.Repositories;
 using e_commerce.Services;
 using e_commerce.Services.Auth;
 using e_commerce.Services.Email;
+using e_commerce.Services.Payments;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -133,6 +134,14 @@ builder.Services.AddScoped<IProfileService, ProfileService>();
 builder.Services.AddScoped<IProductImageService, ProductImageService>();
 // Product photos are saved in wwwroot/uploads/products (swap this class to store them elsewhere)
 builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
+
+// Card payments with Stripe. Keys in user-secrets: Stripe:SecretKey, Stripe:WebhookSecret.
+// Without a SecretKey the app still runs: card orders are refused, cash orders work.
+builder.Services.Configure<StripeSettings>(builder.Configuration.GetSection("Stripe"));
+builder.Services.AddSingleton<IStripeGateway, StripeGateway>();
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+// Every 5 minutes: unpaid card orders whose payment page expired are cancelled and their stock comes back
+builder.Services.AddHostedService<StripePaymentSweeper>();
 
 // 5. Rate Limiter for public auth endpoints
 builder.Services.AddRateLimiter(options =>
