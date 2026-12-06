@@ -149,6 +149,12 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.OnRejected = async (context, token) =>
     {
+        // Pages (/Account/...): show a friendly page instead of JSON
+        if (!context.HttpContext.Request.Path.StartsWithSegments("/api"))
+        {
+            context.HttpContext.Response.Redirect("/Account/TooManyRequests");
+            return;
+        }
         context.HttpContext.Response.ContentType = "application/json";
         await context.HttpContext.Response.WriteAsJsonAsync(
             new { message = "Too many requests from this IP. Please slow down and try again shortly." },

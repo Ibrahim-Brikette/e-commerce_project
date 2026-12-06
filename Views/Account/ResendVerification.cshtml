@@ -1,0 +1,17 @@
+﻿@model EmailOnlyViewModel
+@{
+    ViewData["Title"] = "Resend verification";
+    ViewData["HideChrome"] = true;
+    ViewData["Action"] = "ResendVerification";
+    ViewData["Heading"] = "Verify your email";
+    ViewData["Intro"] = "Enter the email you signed up with and we'll send you a new verification link.";
+    ViewData["Button"] = "Send a new link";
+    ViewData["Loading"] = "Sending…";
+    ViewData["AsideTitle"] = "Almost there.";
+}
+
+<partial name="_EmailOnlyForm" model="Model" view-data="ViewData" />
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

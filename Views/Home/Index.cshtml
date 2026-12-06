@@ -1,8 +1,24 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+    ViewData["Title"] = "Home";
+    var signedIn = User.Identity?.IsAuthenticated == true;
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+@* Temporary home page: the shop pages (product list, product page, cart) come in the next phase *@
+<section class="hero">
+    <div class="container hero-inner">
+        <p class="hero-kicker">New season</p>
+        <h1 class="hero-title">@ShopInfo.Tagline</h1>
+        <p class="hero-text">The catalogue is on its way. In the meantime, create your account so you're ready to order.</p>
+        <div class="hero-actions">
+            @if (signedIn)
+            {
+                <span class="pill">You're logged in</span>
+            }
+            else
+            {
+                <a class="btn btn-primary" asp-controller="Account" asp-action="Register">Create an account</a>
+                <a class="btn btn-outline" asp-controller="Account" asp-action="Login">Log in</a>
+            }
+        </div>
+    </div>
+</section>

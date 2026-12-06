@@ -77,7 +77,7 @@ public class AuthService : IAuthService
 
         var user = new User
         {
-            UserName = dto.Email,
+            UserName = dto.UserName, // the username chosen in the form (it used to be replaced by the email)
             Email = dto.Email,
             FirstName = dto.FirstName,
             LastName = dto.LastName,

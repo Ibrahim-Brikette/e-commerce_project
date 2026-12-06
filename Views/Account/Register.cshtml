@@ -1,0 +1,103 @@
+﻿@model RegisterViewModel
+@{
+    // Phone drop-down: "Tunisia (+216)", ... (the value sent is the country code, e.g. "TN")
+    var countryOptions = Countries.All.Select(c => new SelectListItem(c.Label, c.Code, c.Code == Model.PhoneCountry));
+    ViewData["Title"] = "Create an account";
+    ViewData["HideChrome"] = true;
+    ViewData["AsideTitle"] = "Join " + ShopInfo.Name + ".";
+    ViewData["AsideText"] = "An account lets you save a wishlist, check out faster and follow your orders.";
+}
+
+<div class="auth">
+    <partial name="_AuthAside" />
+
+    <section class="auth-main">
+        <div class="auth-card auth-card-wide">
+            <header class="auth-head">
+                <h1>Create an account</h1>
+                <p>Already have one? <a asp-action="Login">Log in</a></p>
+            </header>
+
+            <form asp-action="Register" method="post" class="form" data-loading-text="Creating your account…" novalidate>
+                <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label asp-for="FirstName"></label>
+                        <input asp-for="FirstName" autocomplete="given-name" placeholder="Sara" maxlength="50" autofocus />
+                        <span asp-validation-for="FirstName" class="field-error"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="LastName"></label>
+                        <input asp-for="LastName" autocomplete="family-name" placeholder="Ben Ali" maxlength="50" />
+                        <span asp-validation-for="LastName" class="field-error"></span>
+                    </div>
+                </div>
+
+                @* Email = the login name: autocomplete="username" tells the browser to save it with the password *@
+                <div class="field">
+                    <label asp-for="Email"></label>
+                    <input asp-for="Email" type="email" autocomplete="username" placeholder="you@example.com" maxlength="256" />
+                    <span asp-validation-for="Email" class="field-error"></span>
+                </div>
+
+                @* Username is a public name, not the login: "nickname" keeps the password manager away from it *@
+                <div class="field">
+                    <label asp-for="UserName"></label>
+                    <input asp-for="UserName" autocomplete="nickname" autocapitalize="none" spellcheck="false" placeholder="sara.benali" maxlength="30" />
+                    <span asp-validation-for="UserName" class="field-error"></span>
+                </div>
+
+                <div class="field">
+                    <label asp-for="PhoneNumber"></label>
+                    <div class="phone-group">
+                        <select asp-for="PhoneCountry" asp-items="countryOptions" autocomplete="country" aria-label="Country code"></select>
+                        <input asp-for="PhoneNumber" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="20 123 456" maxlength="20" />
+                    </div>
+                    <span asp-validation-for="PhoneCountry" class="field-error"></span>
+                    <span asp-validation-for="PhoneNumber" class="field-error"></span>
+                </div>
+
+                <div class="field">
+                    <label asp-for="Password"></label>
+                    <div class="password-wrap">
+                        <input asp-for="Password" autocomplete="new-password" placeholder="Choose a password" maxlength="100" data-password-rules="#register-rules" />
+                        <button type="button" class="toggle-password" data-toggle-password aria-label="Show password">Show</button>
+                    </div>
+                    <ul class="password-rules" id="register-rules" aria-live="polite">
+                        <li data-rule="length">8+ characters</li>
+                        <li data-rule="upper">Upper-case letter</li>
+                        <li data-rule="lower">Lower-case letter</li>
+                        <li data-rule="digit">Number</li>
+                        <li data-rule="symbol">Symbol</li>
+                    </ul>
+                    <span asp-validation-for="Password" class="field-error"></span>
+                </div>
+
+                <div class="field">
+                    <label asp-for="ConfirmPassword"></label>
+                    <div class="password-wrap">
+                        <input asp-for="ConfirmPassword" autocomplete="new-password" placeholder="Type it again" maxlength="100" />
+                        <button type="button" class="toggle-password" data-toggle-password aria-label="Show password">Show</button>
+                    </div>
+                    <span asp-validation-for="ConfirmPassword" class="field-error"></span>
+                </div>
+
+                <div class="field field-check">
+                    <label class="check">
+                        <input asp-for="AcceptTerms" />
+                        <span>I accept the <a asp-controller="Home" asp-action="Privacy" target="_blank">terms of use and the privacy policy</a></span>
+                    </label>
+                    <span asp-validation-for="AcceptTerms" class="field-error"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">Create account</button>
+                <p class="form-note">We'll send you an email to confirm your address before your first login.</p>
+            </form>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

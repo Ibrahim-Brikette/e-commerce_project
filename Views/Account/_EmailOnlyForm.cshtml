@@ -1,0 +1,32 @@
+﻿@model EmailOnlyViewModel
+@* Shared form for "Forgot password" and "Resend verification". ViewData: Action, Heading, Intro, Button, Loading *@
+@{
+    var action = (string)ViewData["Action"]!;
+}
+
+<div class="auth">
+    <partial name="_AuthAside" />
+
+    <section class="auth-main">
+        <div class="auth-card">
+            <header class="auth-head">
+                <h1>@ViewData["Heading"]</h1>
+                <p>@ViewData["Intro"]</p>
+            </header>
+
+            <form asp-action="@action" method="post" class="form" data-loading-text="@ViewData["Loading"]" novalidate>
+                <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+
+                <div class="field">
+                    <label asp-for="Email"></label>
+                    <input asp-for="Email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="256" autofocus />
+                    <span asp-validation-for="Email" class="field-error"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">@ViewData["Button"]</button>
+            </form>
+
+            <p class="auth-foot"><a asp-action="Login">← Back to login</a></p>
+        </div>
+    </section>
+</div>

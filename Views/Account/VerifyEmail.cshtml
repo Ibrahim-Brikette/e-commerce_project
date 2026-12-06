@@ -1,0 +1,25 @@
+﻿@model VerifyEmailViewModel
+@{
+    ViewData["Title"] = "Verify your email";
+    ViewData["HideChrome"] = true;
+    ViewData["AsideTitle"] = "Almost there.";
+}
+
+<div class="auth">
+    <partial name="_AuthAside" />
+
+    <section class="auth-main">
+        <div class="auth-card auth-card-center">
+            <div class="result-icon result-icon-email" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+            </div>
+            <h1>Confirm your email</h1>
+            <p class="muted">Click the button to finish creating your account.</p>
+
+            <form asp-action="VerifyEmail" method="post" class="form" data-loading-text="Confirming…">
+                <input type="hidden" asp-for="Code" />
+                <button type="submit" class="btn btn-primary btn-block">Confirm my email</button>
+            </form>
+        </div>
+    </section>
+</div>

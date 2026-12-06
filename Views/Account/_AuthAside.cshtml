@@ -1,0 +1,18 @@
+﻿@* Left panel of the account pages (hidden on phones). ViewData["AsideTitle"] / ["AsideText"] change the text. *@
+<aside class="auth-aside" aria-hidden="true">
+    <div class="aside-shapes">
+        <span class="shape shape-1"></span>
+        <span class="shape shape-2"></span>
+        <span class="shape shape-3"></span>
+    </div>
+    <div class="aside-content">
+        <p class="aside-kicker">@ShopInfo.Name</p>
+        <h2 class="aside-title">@(ViewData["AsideTitle"] ?? "Your style, delivered.")</h2>
+        <p class="aside-text">@(ViewData["AsideText"] ?? ShopInfo.Tagline)</p>
+        <ul class="aside-points">
+            <li>Browse freely, sign in only when you buy</li>
+            <li>Pay by card or cash on delivery</li>
+            <li>Follow every order from your account</li>
+        </ul>
+    </div>
+</aside>

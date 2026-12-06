@@ -1,0 +1,46 @@
+﻿@model ResultViewModel
+@{
+    ViewData["Title"] = Model.Title;
+    ViewData["HideChrome"] = true;
+    var kind = Model.Kind.ToString().ToLowerInvariant();
+}
+
+<div class="auth">
+    <partial name="_AuthAside" />
+
+    <section class="auth-main">
+        <div class="auth-card auth-card-center">
+            <div class="result-icon result-icon-@kind" aria-hidden="true">
+                @switch (Model.Kind)
+                {
+                    case ResultKind.Success:
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                        break;
+                    case ResultKind.Error:
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
+                        break;
+                    case ResultKind.Email:
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                        break;
+                    default:
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.5v.01"/></svg>
+                        break;
+                }
+            </div>
+
+            <h1>@Model.Title</h1>
+            <p class="muted">@Model.Message</p>
+
+            <div class="result-actions">
+                @if (!string.IsNullOrEmpty(Model.PrimaryUrl))
+                {
+                    <a class="btn btn-primary btn-block" href="@Model.PrimaryUrl">@Model.PrimaryText</a>
+                }
+                @if (!string.IsNullOrEmpty(Model.SecondaryUrl))
+                {
+                    <a class="small-link" href="@Model.SecondaryUrl">@Model.SecondaryText</a>
+                }
+            </div>
+        </div>
+    </section>
+</div>
