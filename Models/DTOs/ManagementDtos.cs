@@ -75,6 +75,7 @@ public class OrderSearchQuery
     public string? Scope { get; set; }                       // mine | all
     public List<OrderStatus>? Statuses { get; set; }
     public List<PaymentStatus>? PaymentStatuses { get; set; }
+    public List<PaymentMethod>? PaymentMethods { get; set; }   // Cash, Stripe
     public DateTime? From { get; set; }                      // order date >= from (UTC)
     public DateTime? To { get; set; }                        // order date <= to (UTC)
     [Range(0, double.MaxValue)] public decimal? MinTotal { get; set; }
@@ -101,6 +102,7 @@ public record OrderListItemDto(
     DateTime OrderDate,
     OrderStatus Status,
     PaymentStatus PaymentStatus,
+    PaymentMethod PaymentMethod,
     decimal TotalAmount,
     int ItemCount,
     Guid CustomerId,
@@ -114,5 +116,6 @@ public record UpdatePaymentStatusRequest([Required] PaymentStatus PaymentStatus)
 public record OrderFilterOptionsDto(
     List<FilterOptionDto> Statuses,
     List<FilterOptionDto> PaymentStatuses,
+    List<FilterOptionDto> PaymentMethods,
     List<FilterOptionDto> SortOptions,
     bool CanViewAll);

@@ -8,7 +8,8 @@ namespace e_commerce.Models.DTOs;
 // The variant is the exact size / colour (for products without sizes: their "Default" variant)
 public record AddCartItemRequest([Required] Guid ProductVariantId, [Range(1, 99)] int Quantity);
 public record UpdateQuantityRequest([Range(0, 99)] int Quantity); // 0 removes the line
-public record CreateOrderRequest([Required] int AddressId);
+// paymentMethod: "Cash" (default) or "Stripe" (card, pay on Stripe's page right after)
+public record CreateOrderRequest([Required] int AddressId, PaymentMethod PaymentMethod = PaymentMethod.Cash);
 public record AddWishItemRequest([Required] Guid ProductId);
 public record AddressRequest(
     string? Street,
@@ -49,9 +50,13 @@ public record OrderDto(
     DateTime OrderDate,
     OrderStatus Status,
     PaymentStatus PaymentStatus,
+    PaymentMethod PaymentMethod,
+    DateTime? PaidAt,
     decimal TotalAmount,
     ShippingAddressDto ShippingAddress,
-    List<OrderItemDto> Items);
-public record OrderSummaryDto(Guid Id, DateTime OrderDate, OrderStatus Status, PaymentStatus PaymentStatus, decimal TotalAmount);
+    List<OrderItemDto> Items,
+    // Only in the answer of POST /api/orders for a Stripe order: open it to pay. Null otherwise.
+    string? CheckoutUrl = null);
+public record OrderSummaryDto(Guid Id, DateTime OrderDate, OrderStatus Status, PaymentStatus PaymentStatus, PaymentMethod PaymentMethod, decimal TotalAmount);
 
 public record AddressDto(int Id, string? Street, string City, string PostalCode, string Country, bool IsDefault);

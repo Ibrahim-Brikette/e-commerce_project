@@ -1,4 +1,5 @@
 ﻿using e_commerce.Exceptions;
+using e_commerce.Services.Payments;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
@@ -31,6 +32,7 @@ public class ApiExceptionHandler : IExceptionHandler
             UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
             BusinessRuleException or InvalidOperationException => (StatusCodes.Status409Conflict, "Conflict"),
             ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
+            PaymentProviderException => (StatusCodes.Status502BadGateway, "Payment provider error"),
             _ => (StatusCodes.Status500InternalServerError, "Server error")
         };
 

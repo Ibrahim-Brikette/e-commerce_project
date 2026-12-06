@@ -30,7 +30,8 @@ public class OrderService : IOrderService
     //   2. create the order with a copy of the shipping address and of each product's name / variant / price
     //   3. empty the cart
     // If anything fails, nothing is saved and no stock is taken.
-    public async Task<Order> CreateFromCartAsync(Guid userId, int addressId)
+    // paymentMethod: Cash (paid on delivery) or Stripe (the customer then pays on Stripe's page, see PaymentService).
+    public async Task<Order> CreateFromCartAsync(Guid userId, int addressId, PaymentMethod paymentMethod = PaymentMethod.Cash)
     {
         var cart = await _carts.GetByUserIdAsync(userId);
         if (cart is null || cart.CartItems.Count == 0)
@@ -52,7 +53,8 @@ public class OrderService : IOrderService
             ShippingCountry = address.Country,
             OrderDate = DateTime.UtcNow,
             Status = OrderStatus.Pending,
-            PaymentStatus = PaymentStatus.Pending
+            PaymentStatus = PaymentStatus.Pending,
+            PaymentMethod = paymentMethod
         };
 
         foreach (var item in cart.CartItems)
@@ -105,6 +107,7 @@ public class OrderService : IOrderService
     public Task<List<Order>> GetUserOrdersAsync(Guid userId) => _orders.GetByUserAsync(userId);
 
     // Customer cancelling their own order: allowed only before shipping. Stock goes back.
+    // A card order that is already paid needs a refund, so the customer must ask the shop (staff can cancel it).
     public async Task<bool> CancelAsync(Guid userId, Guid orderId)
     {
         var order = await _orders.GetWithItemsAsync(orderId);
@@ -112,10 +115,12 @@ public class OrderService : IOrderService
 
         if (order.Status is not (OrderStatus.Pending or OrderStatus.Confirmed))
             throw new BusinessRuleException("Only pending or confirmed orders can be cancelled.");
+        if (order.PaymentMethod == PaymentMethod.Stripe && order.PaymentStatus is PaymentStatus.Paid or PaymentStatus.Processing)
+            throw new BusinessRuleException("This order is already paid by card. Please contact the shop to cancel it and get a refund.");
 
         await using var transaction = await _db.Database.BeginTransactionAsync();
-        order.Status = OrderStatus.Cancelled;
-        await RestockAsync(order);
+        MarkCancelled(order);
+        await OrderStock.RestockAsync(_db, order);
         await _orders.SaveAsync();
         await transaction.CommitAsync();
         return true;
@@ -150,6 +155,8 @@ public class OrderService : IOrderService
             orders = orders.Where(o => q.Statuses.Contains(o.Status));
         if (q.PaymentStatuses is { Count: > 0 })
             orders = orders.Where(o => q.PaymentStatuses.Contains(o.PaymentStatus));
+        if (q.PaymentMethods is { Count: > 0 })
+            orders = orders.Where(o => q.PaymentMethods.Contains(o.PaymentMethod));
         if (q.From.HasValue)
         {
             var from = DateTime.SpecifyKind(q.From.Value, DateTimeKind.Utc);
@@ -182,7 +189,7 @@ public class OrderService : IOrderService
         var items = await orders
             .Skip((page - 1) * pageSize).Take(pageSize)
             .Select(o => new OrderListItemDto(
-                o.Id, o.OrderDate, o.Status, o.PaymentStatus, o.TotalAmount,
+                o.Id, o.OrderDate, o.Status, o.PaymentStatus, o.PaymentMethod, o.TotalAmount,
                 o.OrderItems.Sum(i => i.Quantity),
                 o.UserId,
                 searchAll && o.User != null ? o.User.Email : null,
@@ -204,9 +211,16 @@ public class OrderService : IOrderService
             throw new BusinessRuleException($"Cannot change status from {order.Status} to {newStatus}.");
 
         await using var transaction = await _db.Database.BeginTransactionAsync();
-        order.Status = newStatus;
         if (newStatus == OrderStatus.Cancelled)
-            await RestockAsync(order);
+        {
+            // A paid card order keeps PaymentStatus = Paid: refund it in the Stripe Dashboard, then set Refunded
+            MarkCancelled(order);
+            await OrderStock.RestockAsync(_db, order);
+        }
+        else
+        {
+            order.Status = newStatus;
+        }
         await _orders.SaveAsync();
         await transaction.CommitAsync();
         return true;
@@ -220,21 +234,24 @@ public class OrderService : IOrderService
         if (order.Status == OrderStatus.Cancelled && newStatus is PaymentStatus.Paid or PaymentStatus.Processing)
             throw new BusinessRuleException("A cancelled order cannot be marked as paid or processing.");
 
+        // Card payments are recorded by Stripe only. Staff may still mark one Refunded
+        // (after refunding it in the Stripe Dashboard) or Failed.
+        if (order.PaymentMethod == PaymentMethod.Stripe && newStatus is not (PaymentStatus.Refunded or PaymentStatus.Failed))
+            throw new BusinessRuleException("Card payments are updated by Stripe. Staff can only mark a card payment Refunded or Failed.");
+
         order.PaymentStatus = newStatus;
+        if (newStatus == PaymentStatus.Paid)
+            order.PaidAt ??= DateTime.UtcNow;
         await _orders.SaveAsync();
         return true;
     }
 
-    // Puts the ordered quantities back into stock (used when an order is cancelled)
-    private async Task RestockAsync(Order order)
+    // Cancels the order; a payment that never happened is cancelled too (stock is restocked by the caller)
+    private static void MarkCancelled(Order order)
     {
-        foreach (var item in order.OrderItems)
-        {
-            var quantity = item.Quantity;
-            await _db.ProductVariants
-                .Where(v => v.Id == item.ProductVariantId)
-                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock + quantity));
-        }
+        order.Status = OrderStatus.Cancelled;
+        if (order.PaymentStatus == PaymentStatus.Pending)
+            order.PaymentStatus = PaymentStatus.Cancelled;
     }
 
     // Pending -> Confirmed -> Shipped -> Delivered, and Cancelled only before shipping

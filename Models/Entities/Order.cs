@@ -24,6 +24,13 @@ namespace e_commerce.Models.Entities
         public OrderStatus Status { get; set; } = OrderStatus.Pending;
         public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.Pending;
 
+        // Cash (paid on delivery, staff mark it Paid) or Stripe (card, marked Paid by Stripe's webhook)
+        public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.Cash;
+        // Card orders: id of the current Stripe payment page (Checkout Session, "cs_...")
+        public string? StripeSessionId { get; set; }
+        // When the payment was received (card: from Stripe; cash: when staff marked it Paid)
+        public DateTime? PaidAt { get; set; }
+
         //Navigation Properties
         public User? User { get; set; }
         public Adress? Adress { get; set; }
