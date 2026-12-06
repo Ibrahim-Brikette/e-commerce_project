@@ -1,157 +1,332 @@
+using e_commerce.Exceptions;
+using e_commerce.Models.Data;
+using e_commerce.Models.DTOs;
 using e_commerce.Models.Entities;
-using e_commerce.Repositories;
+using Microsoft.EntityFrameworkCore;
 namespace e_commerce.Services;
 
+// Catalog management: products, variants, stock, clothing / fragrance details.
+// Rules:
+//   - every product keeps at least one variant (a "Default" one when it has no sizes / colours)
+//   - a variant or product that was ordered cannot be deleted (order history): deactivate it instead
+//   - a product is clothing OR fragrance, not both
+//   - SKUs are unique; two variants of one product cannot have the same size + colour
 public class ProductService : IProductService
 {
-    private readonly IProductRepository _products;
-    private readonly IRepository<Brand> _brands;
-    private readonly IRepository<Category> _categories;
-    private readonly IRepository<OrderItem> _orderItems;
-    private readonly IRepository<ProductVariant> _variants;
-    private readonly IRepository<ClothingDetails> _clothing;
-    private readonly IRepository<FragranceDetails> _fragrance;
+    private readonly AppDbContext _db;
+    private readonly IProductImageService _images;
 
-    public ProductService(IProductRepository products, IRepository<Brand> brands,
-        IRepository<Category> categories, IRepository<OrderItem> orderItems,
-        IRepository<ProductVariant> variants, IRepository<ClothingDetails> clothing,
-        IRepository<FragranceDetails> fragrance)
+    public ProductService(AppDbContext db, IProductImageService images)
     {
-        _products = products;
-        _brands = brands;
-        _categories = categories;
-        _orderItems = orderItems;
-        _variants = variants;
-        _clothing = clothing;
-        _fragrance = fragrance;
+        _db = db;
+        _images = images;
     }
 
-    public Task<List<Product>> GetAllAsync() => _products.GetAllAsync();
-    public Task<Product?> GetDetailsAsync(Guid id) => _products.GetWithDetailsAsync(id);
-    public Task<List<Product>> GetByCategoryAsync(Guid id) => _products.GetByCategoryAsync(id);
-    public Task<List<Product>> GetByBrandAsync(Guid id) => _products.GetByBrandAsync(id);
+    // ---------- Products ----------
 
-    public async Task<Product> CreateAsync(Product product)
+    public async Task<Guid> CreateAsync(ProductCreateRequest r, bool canManageStock)
     {
-        await Validate(product);
-        await _products.AddAsync(product);
-        await _products.SaveAsync();
-        return product;
+        await ValidateProductAsync(r.Name, r.Price, r.BrandId, r.CategoryId, r.Gender);
+        if (r.ClothingDetails is not null && r.FragranceDetails is not null)
+            throw new ArgumentException("A product is either clothing or fragrance, not both.");
+
+        var product = new Product
+        {
+            Name = r.Name.Trim(),
+            Description = Clean(r.Description),
+            Price = r.Price,
+            BrandId = r.BrandId,
+            CategoryId = r.CategoryId,
+            Gender = r.Gender,
+            IsActive = r.IsActive,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        foreach (var v in r.Variants ?? new List<VariantCreateRequest>())
+            product.Variants.Add(await BuildVariantAsync(product, v, canManageStock));
+        if (product.Variants.Count == 0)
+            product.Variants.Add(new ProductVariant { Description = ProductVariant.DefaultDescription, Stock = 0 });
+
+        if (r.ClothingDetails is not null)
+            product.ClothingDetails = new ClothingDetails { Material = r.ClothingDetails.Material.Trim(), Fit = Clean(r.ClothingDetails.Fit) };
+        if (r.FragranceDetails is not null)
+            product.FragranceDetails = ToEntity(r.FragranceDetails);
+
+        _db.Products.Add(product);
+        await _db.SaveChangesAsync();
+        return product.Id;
     }
-    public async Task<bool> UpdateAsync(Product product)
+
+    public async Task UpdateAsync(Guid productId, ProductUpdateRequest r)
     {
-        var existing = await _products.GetByIdAsync(product.Id);
-        if (existing is null) return false;
-        await Validate(product);
+        var product = await FindProductAsync(productId);
+        await ValidateProductAsync(r.Name, r.Price, r.BrandId, r.CategoryId, r.Gender);
 
-        existing.Name = product.Name;
-        existing.Description = product.Description;
-        existing.Price = product.Price;
-        existing.BrandId = product.BrandId;
-        existing.CategoryId = product.CategoryId;
-        existing.Gender = product.Gender;
-        existing.ImageUrl = product.ImageUrl;
-
-        await _products.SaveAsync();
-        return true;
+        product.Name = r.Name.Trim();
+        product.Description = Clean(r.Description);
+        product.Price = r.Price;          // past orders keep the price they were placed at
+        product.BrandId = r.BrandId;
+        product.CategoryId = r.CategoryId;
+        product.Gender = r.Gender;
+        await _db.SaveChangesAsync();
     }
 
-    public async Task<bool> DeleteAsync(Guid id)
+    public async Task SetActiveAsync(Guid productId, bool isActive)
     {
-        var product = await _products.GetByIdAsync(id);
-        if (product is null) return false;
+        var product = await FindProductAsync(productId);
+        product.IsActive = isActive;
+        await _db.SaveChangesAsync();
+    }
 
-        if ((await _orderItems.FindAsync(oi => oi.ProductId == id)).Any())
-            throw new InvalidOperationException("Product is part of an order and cannot be deleted.");
+    public async Task DeleteAsync(Guid productId)
+    {
+        var product = await FindProductAsync(productId);
 
-        _products.Delete(product);
-        await _products.SaveAsync();
-        return true;
+        if (await _db.OrderItems.AnyAsync(oi => oi.ProductVariant.ProductId == productId))
+            throw new BusinessRuleException("This product was ordered and cannot be deleted. Deactivate it instead.");
+
+        // Image rows go with the product (cascade); their files are deleted from disk here
+        var fileNames = await _db.ProductImages.Where(i => i.ProductId == productId).Select(i => i.FileName).ToListAsync();
+
+        _db.Products.Remove(product);   // variants, details, images, cart and wishlist lines cascade
+        await _db.SaveChangesAsync();
+
+        foreach (var fileName in fileNames)
+            await _images.DeleteFileAsync(fileName);
     }
 
     // ---------- Variants ----------
 
-    public async Task<ProductVariant> AddVariantAsync(Guid productId, ProductVariant variant)
+    public async Task<VariantDto> AddVariantAsync(Guid productId, VariantCreateRequest r, bool canManageStock)
     {
-        if (await _products.GetByIdAsync(productId) is null)
-            throw new ArgumentException("Product not found.");
-        if (string.IsNullOrWhiteSpace(variant.Size) && string.IsNullOrWhiteSpace(variant.Color))
-            throw new ArgumentException("A variant needs a size or a color.");
+        var product = await _db.Products.Include(p => p.Variants).FirstOrDefaultAsync(p => p.Id == productId)
+            ?? throw new NotFoundException("Product not found.");
 
-        variant.ProductId = productId;
-        await _variants.AddAsync(variant);
-        await _variants.SaveAsync();
-        return variant;
-    }
+        var variant = await BuildVariantAsync(product, r, canManageStock);
 
-    public async Task<bool> RemoveVariantAsync(Guid variantId)
-    {
-        var v = await _variants.GetByIdAsync(variantId);
-        if (v is null) return false;
-        _variants.Delete(v);
-        await _variants.SaveAsync();
-        return true;
-    }
-
-    // ---------- Clothing / Fragrance details ----------
-
-    public async Task<bool> SetClothingDetailsAsync(Guid productId, ClothingDetails details)
-    {
-        if (await _products.GetByIdAsync(productId) is null) return false;
-        if (string.IsNullOrWhiteSpace(details.Material))
-            throw new ArgumentException("Material is required.");
-
-        var existing = (await _clothing.FindAsync(c => c.ProductId == productId)).FirstOrDefault();
-        if (existing is null)
+        // The automatic "Default" variant is replaced by the first real size / colour,
+        // as long as it was never ordered and has no stock
+        if (!string.IsNullOrWhiteSpace(variant.Size) || !string.IsNullOrWhiteSpace(variant.Color))
         {
-            details.ProductId = productId;
-            await _clothing.AddAsync(details);
+            var placeholder = product.Variants.SingleOrDefault(v =>
+                string.IsNullOrWhiteSpace(v.Size) && string.IsNullOrWhiteSpace(v.Color)
+                && v.Description == ProductVariant.DefaultDescription && v.Stock == 0);
+            if (placeholder is not null && product.Variants.Count == 1
+                && !await _db.OrderItems.AnyAsync(oi => oi.ProductVariantId == placeholder.Id))
+                _db.ProductVariants.Remove(placeholder);
+        }
+
+        product.Variants.Add(variant);
+        await _db.SaveChangesAsync();
+        return ToDto(variant);
+    }
+
+    public async Task<VariantDto> UpdateVariantAsync(Guid productId, Guid variantId, VariantUpdateRequest r)
+    {
+        var variant = await FindVariantAsync(productId, variantId);
+        var size = Clean(r.Size);
+        var color = Clean(r.Color);
+        var description = Clean(r.Description);
+        var sku = Clean(r.Sku);
+        if (size is null && color is null && description is null)
+            throw new ArgumentException("A variant needs a size, a colour or a description.");
+
+        await EnsureNoDuplicateAsync(productId, size, color, variantId);
+        await EnsureSkuFreeAsync(sku, variantId);
+
+        variant.Size = size;
+        variant.Color = color;
+        variant.Description = description;
+        variant.Sku = sku;
+        variant.IsActive = r.IsActive;
+        await _db.SaveChangesAsync();
+        return ToDto(variant);
+    }
+
+    public async Task DeleteVariantAsync(Guid productId, Guid variantId)
+    {
+        var variant = await FindVariantAsync(productId, variantId);
+
+        if (await _db.OrderItems.AnyAsync(oi => oi.ProductVariantId == variantId))
+            throw new BusinessRuleException("This variant was ordered and cannot be deleted. Deactivate it instead.");
+        if (await _db.ProductVariants.CountAsync(v => v.ProductId == productId) <= 1)
+            throw new BusinessRuleException("A product must keep at least one variant.");
+
+        _db.ProductVariants.Remove(variant);   // its cart lines cascade
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task<VariantDto> UpdateStockAsync(Guid productId, Guid variantId, StockUpdateRequest r)
+    {
+        if (r.Set.HasValue == r.Adjust.HasValue)
+            throw new ArgumentException("Send exactly one of \"set\" or \"adjust\".");
+
+        await FindVariantAsync(productId, variantId);
+
+        if (r.Set.HasValue)
+        {
+            var value = r.Set.Value;
+            await _db.ProductVariants.Where(v => v.Id == variantId)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, value));
         }
         else
         {
-            existing.Material = details.Material;
-            existing.Fit = details.Fit;
-            _clothing.Update(existing);
+            // Atomic, and never below zero even if orders are placed at the same moment
+            var delta = r.Adjust!.Value;
+            var updated = await _db.ProductVariants
+                .Where(v => v.Id == variantId && v.Stock + delta >= 0)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock + delta));
+            if (updated == 0)
+                throw new BusinessRuleException("Stock cannot go below zero.");
         }
-        await _clothing.SaveAsync();
-        return true;
+
+        var fresh = await _db.ProductVariants.AsNoTracking().FirstAsync(v => v.Id == variantId);
+        return ToDto(fresh);
     }
 
-    public async Task<bool> SetFragranceDetailsAsync(Guid productId, FragranceDetails details)
-    {
-        if (await _products.GetByIdAsync(productId) is null) return false;
-        if (string.IsNullOrWhiteSpace(details.FragranceFamily) ||
-            string.IsNullOrWhiteSpace(details.TopNotes) ||
-            string.IsNullOrWhiteSpace(details.Season))
-            throw new ArgumentException("Family, top notes and season are required.");
+    // ---------- Clothing / fragrance details ----------
 
-        var existing = (await _fragrance.FindAsync(f => f.ProductId == productId)).FirstOrDefault();
-        if (existing is null)
+    public async Task SetClothingDetailsAsync(Guid productId, ClothingDetailsDto d)
+    {
+        var product = await _db.Products.Include(p => p.ClothingDetails).Include(p => p.FragranceDetails)
+            .FirstOrDefaultAsync(p => p.Id == productId) ?? throw new NotFoundException("Product not found.");
+        if (product.FragranceDetails is not null)
+            throw new BusinessRuleException("This product has fragrance details; a product is either clothing or fragrance.");
+
+        if (product.ClothingDetails is null)
+            product.ClothingDetails = new ClothingDetails { ProductId = productId, Material = d.Material.Trim(), Fit = Clean(d.Fit) };
+        else
         {
-            details.ProductId = productId;
-            await _fragrance.AddAsync(details);
+            product.ClothingDetails.Material = d.Material.Trim();
+            product.ClothingDetails.Fit = Clean(d.Fit);
+        }
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task RemoveClothingDetailsAsync(Guid productId)
+    {
+        var details = await _db.ClothingDetails.FirstOrDefaultAsync(c => c.ProductId == productId)
+            ?? throw new NotFoundException("This product has no clothing details.");
+        _db.ClothingDetails.Remove(details);
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task SetFragranceDetailsAsync(Guid productId, FragranceDetailsDto d)
+    {
+        var product = await _db.Products.Include(p => p.ClothingDetails).Include(p => p.FragranceDetails)
+            .FirstOrDefaultAsync(p => p.Id == productId) ?? throw new NotFoundException("Product not found.");
+        if (product.ClothingDetails is not null)
+            throw new BusinessRuleException("This product has clothing details; a product is either clothing or fragrance.");
+
+        if (product.FragranceDetails is null)
+        {
+            var entity = ToEntity(d);
+            entity.ProductId = productId;
+            product.FragranceDetails = entity;
         }
         else
         {
-            existing.FragranceFamily = details.FragranceFamily;
-            existing.TopNotes = details.TopNotes;
-            existing.MiddleNotes = details.MiddleNotes;
-            existing.BaseNotes = details.BaseNotes;
-            existing.Concentration = details.Concentration;
-            existing.Season = details.Season;
-            _fragrance.Update(existing);
+            var f = product.FragranceDetails;
+            f.FragranceFamily = d.FragranceFamily.Trim();
+            f.TopNotes = d.TopNotes.Trim();
+            f.MiddleNotes = Clean(d.MiddleNotes);
+            f.BaseNotes = Clean(d.BaseNotes);
+            f.Concentration = Clean(d.Concentration);
+            f.Season = d.Season.Trim();
         }
-        await _fragrance.SaveAsync();
-        return true;
+        await _db.SaveChangesAsync();
     }
 
-    // ---------- Validation ----------
-
-    private async Task Validate(Product p)
+    public async Task RemoveFragranceDetailsAsync(Guid productId)
     {
-        if (string.IsNullOrWhiteSpace(p.Name)) throw new ArgumentException("Name is required.");
-        if (p.Price <= 0) throw new ArgumentException("Price must be positive.");
-        if (await _brands.GetByIdAsync(p.BrandId) is null) throw new ArgumentException("Brand not found.");
-        if (await _categories.GetByIdAsync(p.CategoryId) is null) throw new ArgumentException("Category not found.");
+        var details = await _db.FragranceDetails.FirstOrDefaultAsync(f => f.ProductId == productId)
+            ?? throw new NotFoundException("This product has no fragrance details.");
+        _db.FragranceDetails.Remove(details);
+        await _db.SaveChangesAsync();
     }
+
+    // ---------- Helpers ----------
+
+    private async Task ValidateProductAsync(string name, decimal price, Guid brandId, Guid categoryId, string gender)
+    {
+        if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Name is required.");
+        if (price <= 0) throw new ArgumentException("Price must be positive.");
+        if (!ProductGenders.All.Contains(gender))
+            throw new ArgumentException($"Gender must be one of: {string.Join(", ", ProductGenders.All)}.");
+        if (!await _db.Brands.AnyAsync(b => b.Id == brandId)) throw new ArgumentException("Brand not found.");
+        if (!await _db.Categories.AnyAsync(c => c.Id == categoryId)) throw new ArgumentException("Category not found.");
+    }
+
+    private async Task<ProductVariant> BuildVariantAsync(Product product, VariantCreateRequest r, bool canManageStock)
+    {
+        var size = Clean(r.Size);
+        var color = Clean(r.Color);
+        var description = Clean(r.Description);
+        var sku = Clean(r.Sku);
+        if (size is null && color is null && description is null)
+            throw new ArgumentException("A variant needs a size, a colour or a description.");
+        if (r.InitialStock > 0 && !canManageStock)
+            throw new ForbiddenException("Setting stock needs the Products.ManageStock permission.");
+
+        // Duplicates among the variants already attached (including ones not saved yet)
+        if (product.Variants.Any(v => size is not null || color is not null
+                                      ? SameText(v.Size, size) && SameText(v.Color, color)
+                                      : false))
+            throw new BusinessRuleException($"This product already has a variant {size} / {color}.");
+        if (sku is not null && product.Variants.Any(v => SameText(v.Sku, sku)))
+            throw new BusinessRuleException($"SKU '{sku}' is used twice.");
+        await EnsureSkuFreeAsync(sku, null);
+
+        return new ProductVariant
+        {
+            Size = size,
+            Color = color,
+            Description = description,
+            Sku = sku,
+            Stock = r.InitialStock,
+            IsActive = r.IsActive
+        };
+    }
+
+    private async Task EnsureNoDuplicateAsync(Guid productId, string? size, string? color, Guid exceptVariantId)
+    {
+        if (size is null && color is null) return;
+        var siblings = await _db.ProductVariants.AsNoTracking()
+            .Where(v => v.ProductId == productId && v.Id != exceptVariantId).ToListAsync();
+        if (siblings.Any(v => SameText(v.Size, size) && SameText(v.Color, color)))
+            throw new BusinessRuleException($"This product already has a variant {size} / {color}.");
+    }
+
+    private async Task EnsureSkuFreeAsync(string? sku, Guid? exceptVariantId)
+    {
+        if (sku is null) return;
+        if (await _db.ProductVariants.AnyAsync(v => v.Sku == sku && v.Id != exceptVariantId))
+            throw new BusinessRuleException($"SKU '{sku}' is already used by another variant.");
+    }
+
+    private async Task<Product> FindProductAsync(Guid productId) =>
+        await _db.Products.FirstOrDefaultAsync(p => p.Id == productId)
+        ?? throw new NotFoundException("Product not found.");
+
+    private async Task<ProductVariant> FindVariantAsync(Guid productId, Guid variantId) =>
+        await _db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId && v.ProductId == productId)
+        ?? throw new NotFoundException("Variant not found for this product.");
+
+    private static FragranceDetails ToEntity(FragranceDetailsDto d) => new()
+    {
+        FragranceFamily = d.FragranceFamily.Trim(),
+        TopNotes = d.TopNotes.Trim(),
+        MiddleNotes = Clean(d.MiddleNotes),
+        BaseNotes = Clean(d.BaseNotes),
+        Concentration = Clean(d.Concentration),
+        Season = d.Season.Trim()
+    };
+
+    private static VariantDto ToDto(ProductVariant v) =>
+        new(v.Id, v.Size, v.Color, v.Description, v.Label, v.Stock, v.Sku, v.IsActive);
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static bool SameText(string? a, string? b) =>
+        string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 }

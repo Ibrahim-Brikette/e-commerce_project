@@ -5,21 +5,33 @@ using Microsoft.AspNetCore.Mvc;
 namespace e_commerce.Controllers;
 
 [Route("api/wishlist")]
+/// <summary>
+/// The logged-in user's wishlist (login required). It holds products, not sizes or colours.
+/// </summary>
 public class WishListController : UserApiController
 {
 	private readonly IWishListService _wishList;
 	public WishListController(IWishListService wishList) => _wishList = wishList;
 
+	/// <summary>
+	/// GET /api/wishlist: my wishlist (created empty on first use).
+	/// </summary>
 	[HttpGet]
 	public async Task<ActionResult<WishListDto>> Get() => Map(await _wishList.GetWishListAsync(UserId));
 
+	/// <summary>
+	/// POST /api/wishlist: add a product. Body: { "productId": "..." }. Adding it twice changes nothing.
+	/// </summary>
 	[HttpPost]
 	public async Task<ActionResult<WishListDto>> Add(AddWishItemRequest req)
 	{
-		try { return Map(await _wishList.AddProductAsync(UserId, req.ProductId)); }
-		catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+		// An unknown product (ArgumentException) becomes a 400 JSON error through ApiExceptionHandler
+		return Map(await _wishList.AddProductAsync(UserId, req.ProductId));
 	}
 
+	/// <summary>
+	/// DELETE /api/wishlist/{productId}: remove a product from my wishlist.
+	/// </summary>
 	[HttpDelete("{productId:guid}")]
 	public async Task<IActionResult> Remove(Guid productId) =>
 		await _wishList.RemoveProductAsync(UserId, productId) ? NoContent() : NotFound();

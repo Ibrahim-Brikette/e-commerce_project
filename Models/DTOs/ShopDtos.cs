@@ -1,23 +1,57 @@
+using System.ComponentModel.DataAnnotations;
+using e_commerce.Models.Entities.Enums;
+
 namespace e_commerce.Models.DTOs;
 
-// requests
-public record AddCartItemRequest(Guid ProductId, int Quantity);
-public record UpdateQuantityRequest(int Quantity);
-public record CreateOrderRequest(int AddressId);
-public record AddWishItemRequest(Guid ProductId);
-public record AddressRequest(string? Street, string City, string PostalCode, string Country, bool IsDefault);
-public record OrderSummaryDto(Guid Id, DateTime OrderDate, string Status, string PaymentStatus, decimal TotalAmount);
+// ---------- Requests ----------
+
+// The variant is the exact size / colour (for products without sizes: their "Default" variant)
+public record AddCartItemRequest([Required] Guid ProductVariantId, [Range(1, 99)] int Quantity);
+public record UpdateQuantityRequest([Range(0, 99)] int Quantity); // 0 removes the line
+public record CreateOrderRequest([Required] int AddressId);
+public record AddWishItemRequest([Required] Guid ProductId);
+public record AddressRequest(
+    string? Street,
+    [Required, MaxLength(100)] string City,
+    [Required, MaxLength(20)] string PostalCode,
+    [Required, MaxLength(100)] string Country,
+    bool IsDefault);
+
+// ---------- Responses ----------
+
+public record CartItemDto(
+    Guid Id,
+    Guid ProductId,
+    Guid ProductVariantId,
+    string ProductName,
+    string VariantLabel,
+    decimal UnitPrice,
+    int Quantity,
+    decimal LineTotal,
+    int AvailableStock);
+public record CartDto(Guid Id, DateTime UpdatedAt, List<CartItemDto> Items, int ItemCount, decimal Total);
+
 public record WishItemDto(Guid ProductId, string? ProductName, decimal? ProductPrice, DateTime AddedAt);
 public record WishListDto(Guid Id, DateTime CreatedAt, List<WishItemDto> Items);
 
-// responses
-public record CartItemDto(Guid Id, Guid ProductId, string? ProductName, decimal UnitPrice, int Quantity, decimal LineTotal);
-public record CartDto(Guid Id, DateTime UpdatedAt, List<CartItemDto> Items, decimal Total);
-
-public record OrderItemDto(Guid ProductId, string? ProductName, int Quantity, decimal UnitPrice, decimal? SubTotal);
-public record OrderDto(Guid Id, DateTime OrderDate, string Status, string PaymentStatus,
-                       decimal TotalAmount, int AddressId, List<OrderItemDto> Items);
+public record ShippingAddressDto(string? Street, string City, string PostalCode, string Country);
+public record OrderItemDto(
+    Guid ProductVariantId,
+    Guid? ProductId,
+    string ProductName,
+    string VariantLabel,
+    int Quantity,
+    decimal UnitPrice,
+    decimal SubTotal);
+// Id is also the order number shown to the customer
+public record OrderDto(
+    Guid Id,
+    DateTime OrderDate,
+    OrderStatus Status,
+    PaymentStatus PaymentStatus,
+    decimal TotalAmount,
+    ShippingAddressDto ShippingAddress,
+    List<OrderItemDto> Items);
+public record OrderSummaryDto(Guid Id, DateTime OrderDate, OrderStatus Status, PaymentStatus PaymentStatus, decimal TotalAmount);
 
 public record AddressDto(int Id, string? Street, string City, string PostalCode, string Country, bool IsDefault);
-public record ProductDto(Guid Id, string Name, string? Description, decimal Price,
-                         string? ImageUrl, string Gender, string? Brand, string? Category);

@@ -13,8 +13,12 @@ public class AddressService : IAddressService
         _orders = orders;
     }
 
-    public Task<List<Adress>> GetUserAddressesAsync(Guid userId) =>
-        _addresses.FindAsync(a => a.UserId == userId);
+    // The default address first, then the others in creation order
+    public async Task<List<Adress>> GetUserAddressesAsync(Guid userId) =>
+        (await _addresses.FindAsync(a => a.UserId == userId))
+            .OrderByDescending(a => a.IsDefault).ThenBy(a => a.Id).ToList();
+
+    public Task<Adress?> GetAsync(Guid userId, int id) => Find(userId, id);
 
     public async Task<Adress> AddAsync(Guid userId, Adress address)
     {
@@ -49,10 +53,16 @@ public class AddressService : IAddressService
         var existing = await Find(userId, id);
         if (existing is null) return false;
 
-        if ((await _orders.FindAsync(o => o.AdressId == id)).Any())
-            throw new InvalidOperationException("This address is used by an order and cannot be deleted.");
-
+        // Orders keep their own copy of the shipping address, so deleting it is safe
         _addresses.Delete(existing);
+
+        // Deleting the default address: the oldest remaining one becomes the default
+        if (existing.IsDefault)
+        {
+            var next = (await GetUserAddressesAsync(userId)).Where(a => a.Id != id).OrderBy(a => a.Id).FirstOrDefault();
+            if (next is not null) next.IsDefault = true;
+        }
+
         await _addresses.SaveAsync();
         return true;
     }

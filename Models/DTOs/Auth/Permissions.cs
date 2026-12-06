@@ -20,7 +20,33 @@
             public const string Manage = "Permissions.Roles.Manage";
         }
 
-        // Add or keep your other modules (Products, Orders, etc.) here...
+        // Catalog: products, their variants, details, images and stock
+        public static class Products
+        {
+            public const string Create = "Permissions.Products.Create";
+            public const string Edit = "Permissions.Products.Edit";
+            public const string Delete = "Permissions.Products.Delete";
+            public const string ManageStock = "Permissions.Products.ManageStock";
+            public const string ViewInactive = "Permissions.Products.ViewInactive";
+        }
+
+        public static class Brands
+        {
+            public const string Manage = "Permissions.Brands.Manage";
+        }
+
+        public static class Categories
+        {
+            public const string Manage = "Permissions.Categories.Manage";
+        }
+
+        // Customers always see and cancel their own orders; these are for staff
+        public static class Orders
+        {
+            public const string ViewAll = "Permissions.Orders.ViewAll";
+            public const string UpdateStatus = "Permissions.Orders.UpdateStatus";
+            public const string UpdatePayment = "Permissions.Orders.UpdatePayment";
+        }
 
         public static IEnumerable<string> GetAll() =>
             typeof(Permissions)
