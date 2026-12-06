@@ -15,6 +15,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
     public Task<Product?> GetWithDetailsAsync(Guid id) =>
         _set.Include(p => p.Brand).Include(p => p.Category).Include(p => p.Variants)
+            .Include(p => p.Images)
             .Include(p => p.ClothingDetails).Include(p => p.FragranceDetails)
             .FirstOrDefaultAsync(p => p.Id == id);
 
@@ -35,8 +36,7 @@ public class OrderRepository : Repository<Order>, IOrderRepository
     public OrderRepository(AppDbContext c) : base(c) { }
 
     public Task<Order?> GetWithItemsAsync(Guid id) =>
-        _set.Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
-            .Include(o => o.Adress)
+        _set.Include(o => o.OrderItems).ThenInclude(oi => oi.ProductVariant)
             .FirstOrDefaultAsync(o => o.Id == id);
 
     public Task<List<Order>> GetByUserAsync(Guid userId) =>
@@ -52,7 +52,9 @@ public class CartRepository : Repository<Cart>, ICartRepository
     public CartRepository(AppDbContext c) : base(c) { }
 
     public Task<Cart?> GetByUserIdAsync(Guid userId) =>
-        _set.Include(c => c.CartItems).ThenInclude(ci => ci.Product)
+        _set.Include(c => c.CartItems)
+                .ThenInclude(ci => ci.ProductVariant!)
+                .ThenInclude(v => v.Product)
             .FirstOrDefaultAsync(c => c.UserId == userId);
 }
 

@@ -1,6 +1,10 @@
+using e_commerce.Exceptions;
+using e_commerce.Models.Data;
+using e_commerce.Models.DTOs;
 using e_commerce.Models.Entities;
 using e_commerce.Models.Entities.Enums;
 using e_commerce.Repositories;
+using Microsoft.EntityFrameworkCore;
 namespace e_commerce.Services;
 
 public class OrderService : IOrderService
@@ -9,30 +13,43 @@ public class OrderService : IOrderService
     private readonly ICartRepository _carts;
     private readonly IRepository<CartItem> _cartItems;
     private readonly IRepository<Adress> _addresses;
+    private readonly AppDbContext _db;
 
     public OrderService(IOrderRepository orders, ICartRepository carts,
-        IRepository<CartItem> cartItems, IRepository<Adress> addresses)
+        IRepository<CartItem> cartItems, IRepository<Adress> addresses, AppDbContext db)
     {
         _orders = orders;
         _carts = carts;
         _cartItems = cartItems;
         _addresses = addresses;
+        _db = db;
     }
 
+    // Places an order from the cart in ONE database transaction:
+    //   1. reduce the stock of every variant (fails if one does not have enough)
+    //   2. create the order with a copy of the shipping address and of each product's name / variant / price
+    //   3. empty the cart
+    // If anything fails, nothing is saved and no stock is taken.
     public async Task<Order> CreateFromCartAsync(Guid userId, int addressId)
     {
         var cart = await _carts.GetByUserIdAsync(userId);
         if (cart is null || cart.CartItems.Count == 0)
-            throw new InvalidOperationException("Your cart is empty.");
+            throw new BusinessRuleException("Your cart is empty.");
 
         var address = await _addresses.GetByIdAsync(addressId);
         if (address is null || address.UserId != userId)
-            throw new ArgumentException("Address not found.");
+            throw new NotFoundException("Address not found.");
+
+        await using var transaction = await _db.Database.BeginTransactionAsync();
 
         var order = new Order
         {
             UserId = userId,
-            AdressId = addressId,
+            AdressId = address.Id,
+            ShippingStreet = address.Street,
+            ShippingCity = address.City,
+            ShippingPostalCode = address.PostalCode,
+            ShippingCountry = address.Country,
             OrderDate = DateTime.UtcNow,
             Status = OrderStatus.Pending,
             PaymentStatus = PaymentStatus.Pending
@@ -40,29 +57,42 @@ public class OrderService : IOrderService
 
         foreach (var item in cart.CartItems)
         {
-            if (item.Product is null)
-                throw new InvalidOperationException("A product in your cart no longer exists.");
+            var variant = item.ProductVariant
+                ?? throw new BusinessRuleException("A product in your cart no longer exists.");
+            var product = variant.Product;
+            if (!variant.IsActive || !product.IsActive)
+                throw new BusinessRuleException($"{product.Name} ({variant.Label}) is no longer available.");
 
-            // price is copied now, so later price changes don't alter old orders
+            // Atomic: "take N units only if at least N are left". Two customers buying the last
+            // unit at the same time cannot both succeed.
+            var quantity = item.Quantity;
+            var updated = await _db.ProductVariants
+                .Where(v => v.Id == variant.Id && v.Stock >= quantity)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock - quantity));
+            if (updated == 0)
+                throw new BusinessRuleException($"Not enough stock for {product.Name} ({variant.Label}).");
+
+            // Price and names are copied now, so later changes don't alter this order
             order.OrderItems.Add(new OrderItem
             {
-                ProductId = item.ProductId,
-                Quantity = item.Quantity,
-                UnitPrice = item.Product.Price,
-                SubTotal = item.Product.Price * item.Quantity
+                ProductVariantId = variant.Id,
+                ProductName = product.Name,
+                VariantLabel = variant.Label,
+                Quantity = quantity,
+                UnitPrice = product.Price,
+                SubTotal = product.Price * quantity
             });
         }
 
-        order.TotalAmount = order.OrderItems.Sum(i => i.SubTotal ?? 0);
-
+        order.TotalAmount = order.OrderItems.Sum(i => i.SubTotal);
         await _orders.AddAsync(order);
 
-        // empty the cart in the same save: order and cart clearing succeed or fail together
         foreach (var item in cart.CartItems.ToList())
             _cartItems.Delete(item);
         cart.UpdatedAt = DateTime.UtcNow;
 
         await _orders.SaveAsync();
+        await transaction.CommitAsync();
         return order;
     }
 
@@ -74,31 +104,111 @@ public class OrderService : IOrderService
 
     public Task<List<Order>> GetUserOrdersAsync(Guid userId) => _orders.GetByUserAsync(userId);
 
+    // Customer cancelling their own order: allowed only before shipping. Stock goes back.
     public async Task<bool> CancelAsync(Guid userId, Guid orderId)
     {
-        var order = await _orders.GetByIdAsync(orderId);
+        var order = await _orders.GetWithItemsAsync(orderId);
         if (order is null || order.UserId != userId) return false;
 
         if (order.Status is not (OrderStatus.Pending or OrderStatus.Confirmed))
-            throw new InvalidOperationException("Only pending or confirmed orders can be cancelled.");
+            throw new BusinessRuleException("Only pending or confirmed orders can be cancelled.");
 
+        await using var transaction = await _db.Database.BeginTransactionAsync();
         order.Status = OrderStatus.Cancelled;
+        await RestockAsync(order);
         await _orders.SaveAsync();
+        await transaction.CommitAsync();
         return true;
+    }
+
+    // Orders list with filters, sorting and paging. searchAll=false limits it to the caller's own orders.
+    public async Task<PagedResult<OrderListItemDto>> SearchAsync(OrderSearchQuery q, Guid currentUserId, bool searchAll)
+    {
+        var sort = string.IsNullOrWhiteSpace(q.Sort) ? OrderSorts.Newest : q.Sort.Trim().ToLowerInvariant();
+        if (!OrderSorts.All.Contains(sort))
+            throw new ArgumentException($"Unknown sort '{q.Sort}'. Use one of: {string.Join(", ", OrderSorts.All)}.");
+        if (q.From.HasValue && q.To.HasValue && q.From > q.To)
+            throw new ArgumentException("'from' cannot be after 'to'.");
+
+        IQueryable<Order> orders = _db.Orders.AsNoTracking();
+
+        if (!searchAll)
+            orders = orders.Where(o => o.UserId == currentUserId);
+        else
+        {
+            if (q.UserId.HasValue)
+                orders = orders.Where(o => o.UserId == q.UserId.Value);
+            if (!string.IsNullOrWhiteSpace(q.Customer))
+            {
+                var pattern = "%" + q.Customer.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+                orders = orders.Where(o => o.User != null &&
+                    (EF.Functions.ILike(o.User.Email!, pattern, "\\") || EF.Functions.ILike(o.User.FullName, pattern, "\\")));
+            }
+        }
+
+        if (q.Statuses is { Count: > 0 })
+            orders = orders.Where(o => q.Statuses.Contains(o.Status));
+        if (q.PaymentStatuses is { Count: > 0 })
+            orders = orders.Where(o => q.PaymentStatuses.Contains(o.PaymentStatus));
+        if (q.From.HasValue)
+        {
+            var from = DateTime.SpecifyKind(q.From.Value, DateTimeKind.Utc);
+            orders = orders.Where(o => o.OrderDate >= from);
+        }
+        if (q.To.HasValue)
+        {
+            var to = DateTime.SpecifyKind(q.To.Value, DateTimeKind.Utc);
+            orders = orders.Where(o => o.OrderDate <= to);
+        }
+        if (q.MinTotal.HasValue)
+            orders = orders.Where(o => o.TotalAmount >= q.MinTotal.Value);
+        if (q.MaxTotal.HasValue)
+            orders = orders.Where(o => o.TotalAmount <= q.MaxTotal.Value);
+        if (q.ProductId.HasValue)
+            orders = orders.Where(o => o.OrderItems.Any(i => i.ProductVariant.ProductId == q.ProductId.Value));
+
+        var totalCount = await orders.CountAsync();
+
+        orders = sort switch
+        {
+            OrderSorts.Oldest => orders.OrderBy(o => o.OrderDate),
+            OrderSorts.TotalDesc => orders.OrderByDescending(o => o.TotalAmount).ThenByDescending(o => o.OrderDate),
+            OrderSorts.TotalAsc => orders.OrderBy(o => o.TotalAmount).ThenByDescending(o => o.OrderDate),
+            _ => orders.OrderByDescending(o => o.OrderDate)
+        };
+
+        var page = Math.Max(1, q.Page);
+        var pageSize = Math.Clamp(q.PageSize, 1, 100);
+        var items = await orders
+            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(o => new OrderListItemDto(
+                o.Id, o.OrderDate, o.Status, o.PaymentStatus, o.TotalAmount,
+                o.OrderItems.Sum(i => i.Quantity),
+                o.UserId,
+                searchAll && o.User != null ? o.User.Email : null,
+                searchAll && o.User != null ? o.User.FullName : null,
+                o.ShippingCity))
+            .ToListAsync();
+
+        return new PagedResult<OrderListItemDto>(items, page, pageSize, totalCount);
     }
 
     public Task<Order?> GetOrderForAdminAsync(Guid orderId) => _orders.GetWithItemsAsync(orderId);
 
     public async Task<bool> UpdateStatusAsync(Guid orderId, OrderStatus newStatus)
     {
-        var order = await _orders.GetByIdAsync(orderId);
+        var order = await _orders.GetWithItemsAsync(orderId);
         if (order is null) return false;
 
         if (!IsValidTransition(order.Status, newStatus))
-            throw new InvalidOperationException($"Cannot change status from {order.Status} to {newStatus}.");
+            throw new BusinessRuleException($"Cannot change status from {order.Status} to {newStatus}.");
 
+        await using var transaction = await _db.Database.BeginTransactionAsync();
         order.Status = newStatus;
+        if (newStatus == OrderStatus.Cancelled)
+            await RestockAsync(order);
         await _orders.SaveAsync();
+        await transaction.CommitAsync();
         return true;
     }
 
@@ -107,9 +217,24 @@ public class OrderService : IOrderService
         var order = await _orders.GetByIdAsync(orderId);
         if (order is null) return false;
 
+        if (order.Status == OrderStatus.Cancelled && newStatus is PaymentStatus.Paid or PaymentStatus.Processing)
+            throw new BusinessRuleException("A cancelled order cannot be marked as paid or processing.");
+
         order.PaymentStatus = newStatus;
         await _orders.SaveAsync();
         return true;
+    }
+
+    // Puts the ordered quantities back into stock (used when an order is cancelled)
+    private async Task RestockAsync(Order order)
+    {
+        foreach (var item in order.OrderItems)
+        {
+            var quantity = item.Quantity;
+            await _db.ProductVariants
+                .Where(v => v.Id == item.ProductVariantId)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock + quantity));
+        }
     }
 
     // Pending -> Confirmed -> Shipped -> Delivered, and Cancelled only before shipping

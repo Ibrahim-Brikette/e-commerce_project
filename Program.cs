@@ -9,12 +9,21 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using e_commerce.Infrastructure;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews()
+    // Enums travel as text in JSON ("Shipped", not 3), in requests and responses
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+// One JSON error shape (ProblemDetails) for every /api error
+builder.Services.AddProblemDetails();
+builder.Services.AddMemoryCache();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(
@@ -52,6 +61,40 @@ builder.Services.AddAuthentication(options =>
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey)),
         ClockSkew = TimeSpan.Zero
     };
+
+    // Hybrid login: the browser sends the JWT in the HttpOnly "accessToken" cookie.
+    // Bruno / mobile apps keep using "Authorization: Bearer ...", which always wins.
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = ctx =>
+        {
+            if (!ctx.Request.Headers.ContainsKey("Authorization"))
+            {
+                // A token refreshed earlier in this request (AuthCookieRefreshMiddleware) comes first
+                ctx.Token = ctx.HttpContext.Items[AuthCookies.AccessToken] as string
+                            ?? ctx.Request.Cookies[AuthCookies.AccessToken];
+            }
+            return Task.CompletedTask;
+        },
+
+        // Not logged in: pages go to the login page, /api requests get 401 (JSON)
+        OnChallenge = ctx =>
+        {
+            if (ctx.Request.Path.StartsWithSegments("/api")) return Task.CompletedTask;
+            ctx.HandleResponse();
+            var returnUrl = Uri.EscapeDataString(ctx.Request.Path + ctx.Request.QueryString);
+            ctx.Response.Redirect($"/Account/Login?returnUrl={returnUrl}");
+            return Task.CompletedTask;
+        },
+
+        // Logged in but missing the permission: pages go to an "access denied" page, /api requests get 403
+        OnForbidden = ctx =>
+        {
+            if (!ctx.Request.Path.StartsWithSegments("/api"))
+                ctx.Response.Redirect("/Account/AccessDenied");
+            return Task.CompletedTask;
+        }
+    };
 });
 
 // 3. Register Permission Policies
@@ -85,6 +128,11 @@ builder.Services.AddScoped<IEmailService, SmtpEmailService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IAccessControlService, AccessControlService>();
+builder.Services.AddScoped<ICatalogService, CatalogService>();
+builder.Services.AddScoped<IProfileService, ProfileService>();
+builder.Services.AddScoped<IProductImageService, ProductImageService>();
+// Product photos are saved in wwwroot/uploads/products (swap this class to store them elsewhere)
+builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
 
 // 5. Rate Limiter for public auth endpoints
 builder.Services.AddRateLimiter(options =>
@@ -124,12 +172,28 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+// /api requests: exceptions -> ProblemDetails JSON (ApiExceptionHandler), and empty error
+// responses (401, 403, 404 for unknown routes...) also get a ProblemDetails body.
+// Pages keep the developer error page (Development) or /Home/Error (Production).
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/api"), api =>
+{
+    api.UseExceptionHandler();
+    api.UseStatusCodePages();
+});
+
 app.UseHttpsRedirection();
 app.UseRouting();
+
+// Renews the login cookies before they expire (must run before UseAuthentication)
+app.UseMiddleware<AuthCookieRefreshMiddleware>();
 
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Serves files added while the app runs (uploaded product photos in wwwroot/uploads).
+// MapStaticAssets below only knows the files that existed at build time.
+app.UseStaticFiles();
 
 app.MapStaticAssets();
 app.MapControllers(); // Required for [Route("api/...")] controllers

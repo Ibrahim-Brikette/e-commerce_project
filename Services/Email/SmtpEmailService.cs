@@ -23,7 +23,7 @@ public class SmtpEmailService : IEmailService
 
     public Task SendVerificationEmailAsync(string toEmail, string rawCode)
     {
-        var link = $"{_settings.FrontendBaseUrl}/verify-email?code={Uri.EscapeDataString(rawCode)}";
+        var link = $"{_settings.FrontendBaseUrl}/Account/VerifyEmail?code={Uri.EscapeDataString(rawCode)}";
         var body = $"""
             <h2>Verify your email</h2>
             <p>Click the link below to activate your account (expires in 24 hours):</p>
@@ -34,7 +34,7 @@ public class SmtpEmailService : IEmailService
 
     public Task SendPasswordResetEmailAsync(string toEmail, string rawCode)
     {
-        var link = $"{_settings.FrontendBaseUrl}/reset-password?code={Uri.EscapeDataString(rawCode)}";
+        var link = $"{_settings.FrontendBaseUrl}/Account/ResetPassword?code={Uri.EscapeDataString(rawCode)}";
         var body = $"""
             <h2>Reset your password</h2>
             <p>Click the link below to set a new password (expires in 15 minutes):</p>
@@ -45,7 +45,7 @@ public class SmtpEmailService : IEmailService
 
     public Task SendAccountRestoreEmailAsync(string toEmail, string rawCode, int expiresInMinutes, int lockoutMinutes)
     {
-        var link = $"{_settings.FrontendBaseUrl}/restore-account?code={Uri.EscapeDataString(rawCode)}";
+        var link = $"{_settings.FrontendBaseUrl}/Account/RestoreAccount?code={Uri.EscapeDataString(rawCode)}";
         var body = $"""
             <h2>Account temporarily locked</h2>
             <p>We noticed several failed sign-in attempts on your account, so it has been locked for {lockoutMinutes} minutes.</p>

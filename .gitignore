@@ -64,3 +64,6 @@ nunit-*.xml
 
 # Visual Studio user-specific project files
 *.csproj.user
+
+# Uploaded product photos (created while the app runs)
+wwwroot/uploads/

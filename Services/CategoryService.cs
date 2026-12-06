@@ -1,4 +1,5 @@
 // Services/CategoryService.cs
+using e_commerce.Exceptions;
 using e_commerce.Models.Entities;
 using e_commerce.Repositories;
 namespace e_commerce.Services;
@@ -20,6 +21,8 @@ public class CategoryService : ICategoryService
     public async Task<Category> CreateAsync(Category category)
     {
         if (string.IsNullOrWhiteSpace(category.Name)) throw new ArgumentException("Name is required.");
+        category.Name = category.Name.Trim();
+        await EnsureNameFreeAsync(category.Name, null);
         await _categories.AddAsync(category);
         await _categories.SaveAsync();
         return category;
@@ -29,7 +32,9 @@ public class CategoryService : ICategoryService
     {
         var existing = await _categories.GetByIdAsync(category.Id);
         if (existing is null) return false;
-        existing.Name = category.Name;
+        if (string.IsNullOrWhiteSpace(category.Name)) throw new ArgumentException("Name is required.");
+        await EnsureNameFreeAsync(category.Name.Trim(), category.Id);
+        existing.Name = category.Name.Trim();
         existing.Description = category.Description;
         await _categories.SaveAsync();
         return true;
@@ -41,10 +46,18 @@ public class CategoryService : ICategoryService
         if (category is null) return false;
 
         if ((await _products.FindAsync(p => p.CategoryId == id)).Any())
-            throw new InvalidOperationException("Category still has products.");
+            throw new BusinessRuleException("This category still has products. Move or delete them first.");
 
         _categories.Delete(category);
         await _categories.SaveAsync();
         return true;
+    }
+
+    // Two categories cannot have the same name (case-insensitive)
+    private async Task EnsureNameFreeAsync(string name, Guid? exceptId)
+    {
+        var lower = name.ToLower();
+        if ((await _categories.FindAsync(c => c.Name.ToLower() == lower && c.Id != exceptId)).Any())
+            throw new BusinessRuleException($"A category named '{name}' already exists.");
     }
 }

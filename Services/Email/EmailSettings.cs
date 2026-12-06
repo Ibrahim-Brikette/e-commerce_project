@@ -8,5 +8,6 @@ public class EmailSettings
     public string SenderEmail { get; set; } = string.Empty;
     public string Username { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
-    public string FrontendBaseUrl { get; set; } = "http://localhost:5173";
+    // The address of THIS app (the hybrid MVC site): email links open its /Account pages
+    public string FrontendBaseUrl { get; set; } = "https://localhost:7167";
 }

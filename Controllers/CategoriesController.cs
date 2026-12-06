@@ -1,56 +1,63 @@
+﻿using e_commerce.Models.DTOs;
+using e_commerce.Models.DTOs.Auth;
 using e_commerce.Models.Entities;
 using e_commerce.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace e_commerce.Controllers;
 
-public class CategoriesController : Controller
+/// <summary>
+/// Categories API. Reading is public; creating, editing and deleting needs Permissions.Categories.Manage.
+/// </summary>
+[ApiController]
+[Route("api/categories")]
+public class CategoriesController : ControllerBase
 {
-	private readonly ICategoryService _categories;
-	public CategoriesController(ICategoryService categories) => _categories = categories;
+    private readonly ICatalogService _catalog;
+    private readonly ICategoryService _categories;
 
-	public async Task<IActionResult> Index() => View(await _categories.GetAllAsync());
+    public CategoriesController(ICatalogService catalog, ICategoryService categories)
+    {
+        _catalog = catalog;
+        _categories = categories;
+    }
 
-	public IActionResult Create() => View();
+    /// <summary>GET /api/categories: all categories, by name, with their number of active products.</summary>
+    [HttpGet]
+    [AllowAnonymous]
+    public Task<List<CategoryDto>> GetAll() => _catalog.GetCategoriesAsync();
 
-	[HttpPost, ValidateAntiForgeryToken]
-	public async Task<IActionResult> Create(Category category)
-	{
-		if (!ModelState.IsValid) return View(category);
-		try
-		{
-			await _categories.CreateAsync(category);
-			return RedirectToAction(nameof(Index));
-		}
-		catch (ArgumentException ex)
-		{
-			ModelState.AddModelError("", ex.Message);
-			return View(category);
-		}
-	}
+    /// <summary>GET /api/categories/{id}: one category. 404 if it does not exist.</summary>
+    [HttpGet("{id:guid}")]
+    [AllowAnonymous]
+    public async Task<ActionResult<CategoryDto>> GetById(Guid id)
+    {
+        var category = await _catalog.GetCategoryAsync(id);
+        return category is null ? NotFound() : category;
+    }
 
-	public async Task<IActionResult> Edit(Guid id)
-	{
-		var category = await _categories.GetByIdAsync(id);
-		return category is null ? NotFound() : View(category);
-	}
+    /// <summary>POST /api/categories: create a category. Body: { "name": "Perfumes", "description": "..." }. 409 if the name exists. Permission: Categories.Manage.</summary>
+    [HttpPost]
+    [Authorize(Policy = Permissions.Categories.Manage)]
+    public async Task<ActionResult<CategoryDto>> Create(CategoryRequest req)
+    {
+        var category = await _categories.CreateAsync(new Category { Name = req.Name, Description = req.Description });
+        return CreatedAtAction(nameof(GetById), new { id = category.Id }, await _catalog.GetCategoryAsync(category.Id));
+    }
 
-	[HttpPost, ValidateAntiForgeryToken]
-	public async Task<IActionResult> Edit(Guid id, Category category)
-	{
-		if (id != category.Id) return BadRequest();
-		if (!ModelState.IsValid) return View(category);
-		return await _categories.UpdateAsync(category) ? RedirectToAction(nameof(Index)) : NotFound();
-	}
+    /// <summary>PUT /api/categories/{id}: edit a category (same body as POST). Permission: Categories.Manage.</summary>
+    [HttpPut("{id:guid}")]
+    [Authorize(Policy = Permissions.Categories.Manage)]
+    public async Task<ActionResult<CategoryDto>> Update(Guid id, CategoryRequest req)
+    {
+        if (!await _categories.UpdateAsync(new Category { Id = id, Name = req.Name, Description = req.Description })) return NotFound();
+        return (await _catalog.GetCategoryAsync(id))!;
+    }
 
-	[HttpPost, ValidateAntiForgeryToken]
-	public async Task<IActionResult> Delete(Guid id)
-	{
-		try
-		{
-			if (!await _categories.DeleteAsync(id)) return NotFound();
-		}
-		catch (InvalidOperationException ex) { TempData["Error"] = ex.Message; }
-		return RedirectToAction(nameof(Index));
-	}
+    /// <summary>DELETE /api/categories/{id}: delete a category. 409 if it still has products. Permission: Categories.Manage.</summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = Permissions.Categories.Manage)]
+    public async Task<IActionResult> Delete(Guid id) =>
+        await _categories.DeleteAsync(id) ? NoContent() : NotFound();
 }

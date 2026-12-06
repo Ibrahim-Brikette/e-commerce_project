@@ -20,15 +20,22 @@ public class AdminAccessController : ControllerBase
 
     public AdminAccessController(IAccessControlService access) => _access = access;
 
-    // Every permission that exists (from Permissions.cs)
+    /// <summary>
+    /// GET /api/admin/permissions: every permission that exists (from Permissions.cs).
+    /// </summary>
     [HttpGet("permissions")]
     public IActionResult GetPermissions() => Ok(_access.GetAllPermissions());
 
-    // Every role with its permissions
+    /// <summary>
+    /// GET /api/admin/roles: every role with its permissions.
+    /// </summary>
     [HttpGet("roles")]
     public async Task<IActionResult> GetRoles() => Ok(await _access.GetRolesAsync());
 
-    // Set exactly which permissions a role has. Body: { "permissions": ["Permissions.Orders.Create", ...] }
+    /// <summary>
+    /// PUT /api/admin/roles/{roleName}/permissions: set EXACTLY which permissions a role has (replaces the list).
+    /// Body: { "permissions": ["Permissions.Orders.ViewAll", ...] }. The Admin role cannot be edited (it always has all).
+    /// </summary>
     [HttpPut("roles/{roleName}/permissions")]
     public async Task<IActionResult> SetRolePermissions(string roleName, [FromBody] SetRolePermissionsDto dto)
     {
@@ -36,7 +43,9 @@ public class AdminAccessController : ControllerBase
         return StatusCode(result.StatusCode, result);
     }
 
-    // A user's roles, direct permissions and effective permissions
+    /// <summary>
+    /// GET /api/admin/users/{userId}/access: a user's roles, direct permissions and effective permissions (roles + direct).
+    /// </summary>
     [HttpGet("users/{userId:guid}/access")]
     public async Task<IActionResult> GetUserAccess(Guid userId)
     {
@@ -44,7 +53,9 @@ public class AdminAccessController : ControllerBase
         return result.Succeeded ? Ok(result.Data) : StatusCode(result.StatusCode, new { result.Message });
     }
 
-    // Give a user a role. Body: { "role": "Customer" }
+    /// <summary>
+    /// POST /api/admin/users/{userId}/roles: give a user a role. Body: { "role": "Admin" }.
+    /// </summary>
     [HttpPost("users/{userId:guid}/roles")]
     public async Task<IActionResult> AssignRole(Guid userId, [FromBody] AssignRoleDto dto)
     {
@@ -52,6 +63,10 @@ public class AdminAccessController : ControllerBase
         return StatusCode(result.StatusCode, result);
     }
 
+    /// <summary>
+    /// DELETE /api/admin/users/{userId}/roles/{roleName}: take a role away.
+    /// You cannot remove Admin from yourself or from the last admin.
+    /// </summary>
     [HttpDelete("users/{userId:guid}/roles/{roleName}")]
     public async Task<IActionResult> RemoveRole(Guid userId, string roleName)
     {
@@ -62,7 +77,10 @@ public class AdminAccessController : ControllerBase
         return StatusCode(result.StatusCode, result);
     }
 
-    // Give one user an extra permission on top of their roles. Body: { "permission": "Permissions.Users.View" }
+    /// <summary>
+    /// POST /api/admin/users/{userId}/permissions: give one user an extra permission on top of their roles.
+    /// Body: { "permission": "Permissions.Orders.ViewAll" }.
+    /// </summary>
     [HttpPost("users/{userId:guid}/permissions")]
     public async Task<IActionResult> AssignPermission(Guid userId, [FromBody] AssignPermissionDto dto)
     {
@@ -70,6 +88,9 @@ public class AdminAccessController : ControllerBase
         return StatusCode(result.StatusCode, result);
     }
 
+    /// <summary>
+    /// DELETE /api/admin/users/{userId}/permissions/{permission}: remove a permission given directly (role permissions stay).
+    /// </summary>
     [HttpDelete("users/{userId:guid}/permissions/{permission}")]
     public async Task<IActionResult> RemovePermission(Guid userId, string permission)
     {

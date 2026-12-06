@@ -2,6 +2,7 @@
 using e_commerce.Models.DTOs.Auth;
 using e_commerce.Models.Entities;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 
 namespace e_commerce.Models.Data;
 
@@ -9,6 +10,7 @@ namespace e_commerce.Models.Data;
 //   - Roles: Admin, Customer
 //   - Admin role gets every permission from Permissions.cs as a role claim (AspNetRoleClaims),
 //     which TokenService reads to put the permissions in the JWT
+//   - Every product has at least one variant: products without one get a "Default" variant (stock 0)
 //   - First admin account, read from configuration (use dotnet user-secrets, never appsettings.json):
 //       dotnet user-secrets set "SeedAdmin:Email" "admin@example.com"
 //       dotnet user-secrets set "SeedAdmin:Password" "A-Strong-Password-123!"
@@ -51,7 +53,26 @@ public static class DbSeeder
             ThrowIfFailed(result, $"add permission '{permission}' to Admin");
         }
 
-        // 3. First admin user
+        // 3. Every product needs at least one variant (stock, cart and order lines live on variants)
+        var db = services.GetRequiredService<AppDbContext>();
+        var productsWithoutVariant = await db.Products
+            .Where(p => !p.Variants.Any())
+            .Select(p => p.Id)
+            .ToListAsync();
+        if (productsWithoutVariant.Count > 0)
+        {
+            foreach (var productId in productsWithoutVariant)
+                db.ProductVariants.Add(new ProductVariant
+                {
+                    ProductId = productId,
+                    Description = ProductVariant.DefaultDescription,
+                    Stock = 0
+                });
+            await db.SaveChangesAsync();
+            logger.LogInformation("Created a Default variant for {Count} product(s)", productsWithoutVariant.Count);
+        }
+
+        // 4. First admin user
         var adminEmail = config["SeedAdmin:Email"];
         var adminPassword = config["SeedAdmin:Password"];
         if (string.IsNullOrWhiteSpace(adminEmail) || string.IsNullOrWhiteSpace(adminPassword))
