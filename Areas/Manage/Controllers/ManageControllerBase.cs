@@ -48,5 +48,13 @@ public abstract class ManageControllerBase : Controller
             else Error(ex.Message);
             return false;
         }
+        catch (Services.Payments.PaymentProviderException)
+        {
+            // Stripe could not be reached (e.g. while closing the payment page of an order being cancelled)
+            const string message = "The payment service could not be reached. Nothing was changed: please try again in a moment.";
+            if (toModelState) ModelState.AddModelError(string.Empty, message);
+            else Error(message);
+            return false;
+        }
     }
 }

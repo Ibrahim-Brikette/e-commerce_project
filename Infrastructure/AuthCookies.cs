@@ -4,7 +4,10 @@ using Microsoft.IdentityModel.JsonWebTokens;
 namespace e_commerce.Infrastructure;
 
 // The two login cookies of the hybrid app. Both are HttpOnly (JavaScript cannot read them), Secure (HTTPS only)
-// and SameSite=Strict (not sent by other websites), and both are sent with every request to this site:
+// and SameSite=Lax, and both are sent with every request to this site.
+// Lax (not Strict): when another site sends the browser here with a normal link or redirect, the customer stays
+// logged in. That is needed when Stripe sends the customer back after paying. Other sites still cannot send
+// these cookies with a form POST, fetch or image, and every form here also has an anti-forgery token.
 //   accessToken   the JWT, short-lived (15 min); read by the JWT setup when there is no "Authorization: Bearer" header
 //   refreshToken  long-lived (7 days); used by AuthCookieRefreshMiddleware to get new tokens automatically
 // Bruno and mobile apps can still use the access token from the login JSON with a Bearer header.
@@ -43,7 +46,7 @@ public static class AuthCookies
     {
         HttpOnly = true,
         Secure = true,
-        SameSite = SameSiteMode.Strict,
+        SameSite = SameSiteMode.Lax,
         Path = path,
         Expires = expiresUtc.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(expiresUtc.Value, DateTimeKind.Utc)) : null,
         IsEssential = true

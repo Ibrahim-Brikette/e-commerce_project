@@ -1,0 +1,50 @@
+﻿@{
+    ViewData["Title"] = "Terms of sale";
+}
+
+<div class="container info-page">
+    <header class="info-head">
+        <h1>Terms of sale</h1>
+        <p class="muted">These terms apply to every order placed on @ShopInfo.Name.</p>
+    </header>
+
+    <section class="prose">
+        <h2>1. The shop</h2>
+        <p>@ShopInfo.Name sells clothing, fragrances and accessories online to customers in @ShopInfo.Country and abroad.
+            Contact: <a href="mailto:@ShopInfo.ContactEmail">@ShopInfo.ContactEmail</a>.</p>
+
+        <h2>2. Account</h2>
+        <p>An account is needed to order. You are responsible for keeping your password secret and for the information you give
+            (name, phone number, delivery address). The shop may refuse or cancel an order with false or incomplete details.</p>
+
+        <h2>3. Prices</h2>
+        <p>Prices are shown in Tunisian dinars (TND), taxes included. Delivery is free. The price that applies is the one shown when
+            the order is placed; later changes do not affect it.</p>
+
+        <h2>4. Orders</h2>
+        <p>An order is placed when you confirm it at checkout. The products are then reserved. An order paid by card is confirmed
+            when the payment is received; if it is not paid before the payment page expires, it is cancelled.</p>
+
+        <h2>5. Payment</h2>
+        <p>You pay either in cash to the courier on delivery, or by card on the page of our payment provider, Stripe.
+            Card payments are charged in euros (EUR), converted from the TND price at the rate shown at checkout.
+            Your bank may add its own fees for a payment in a foreign currency.</p>
+
+        <h2>6. Delivery</h2>
+        <p>Orders are delivered to the address chosen at checkout. The courier contacts you by phone. Please check the parcel when
+            you receive it and tell us within 48 hours if something is missing or damaged.</p>
+
+        <h2>7. Cancellation</h2>
+        <p>You can cancel an order from your account until it is shipped. An order already paid by card is cancelled and refunded
+            by the shop on request.</p>
+
+        <h2>8. Returns</h2>
+        <p>Unused products in their original packaging can be returned within @ShopInfo.ReturnDays days of delivery.
+            Opened fragrances cannot be returned for hygiene reasons. Refunds are made with the original payment method.</p>
+
+        <h2>9. Personal data</h2>
+        <p>How we use your data is explained on the <a href="/privacy">Privacy</a> page.</p>
+
+        <p class="muted small">Last updated: @DateTime.UtcNow.ToString("MMMM yyyy").</p>
+    </section>
+</div>

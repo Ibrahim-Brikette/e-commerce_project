@@ -1,0 +1,58 @@
+﻿@model AddressForm
+@{
+    var isNew = Model.Id is null;
+    ViewData["Title"] = isNew ? "New address" : "Edit address";
+    ViewData["AccountTab"] = "addresses";
+    var countryOptions = Countries.All.OrderBy(c => c.Code == "TN" ? 0 : 1).ThenBy(c => c.Name)
+        .Select(c => new SelectListItem(c.Name, c.Name, c.Name == Model.Country));
+}
+
+<div class="container account-page">
+    <partial name="_AccountNav" />
+
+    <section class="account-main">
+        <a class="small-link" href="/account/addresses">← Addresses</a>
+        <header class="account-head">
+            <h1>@(isNew ? "New address" : "Edit address")</h1>
+        </header>
+
+        <section class="panel narrow">
+            <form method="post" action="/account/addresses/save" class="form" data-loading-text="Saving…" novalidate>
+            @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="Id" />
+                <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+                <div class="field">
+                    <label asp-for="Street"></label>
+                    <input asp-for="Street" type="text" autocomplete="street-address" placeholder="12 Rue de Marseille, apt 4" maxlength="200" />
+                    <span asp-validation-for="Street" class="field-error"></span>
+                </div>
+                <div class="field-row">
+                    <div class="field">
+                        <label asp-for="City"></label>
+                        <input asp-for="City" type="text" autocomplete="address-level2" placeholder="Tunis" maxlength="100" />
+                        <span asp-validation-for="City" class="field-error"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="PostalCode"></label>
+                        <input asp-for="PostalCode" type="text" autocomplete="postal-code" inputmode="numeric" placeholder="1000" maxlength="20" />
+                        <span asp-validation-for="PostalCode" class="field-error"></span>
+                    </div>
+                </div>
+                <div class="field">
+                    <label asp-for="Country"></label>
+                    <select asp-for="Country" asp-items="countryOptions" autocomplete="country-name"></select>
+                    <span asp-validation-for="Country" class="field-error"></span>
+                </div>
+                <label class="check"><input asp-for="IsDefault" /> <span>Use as my default address</span></label>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">@(isNew ? "Add address" : "Save")</button>
+                    <a class="btn btn-ghost" href="/account/addresses">Cancel</a>
+                </div>
+            </form>
+        </section>
+    </section>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

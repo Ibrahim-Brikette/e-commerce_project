@@ -1,0 +1,31 @@
+﻿@model OrderView
+@{
+    ViewData["Title"] = "Payment not completed";
+}
+
+<div class="container order-page">
+    <header class="confirm-head is-waiting">
+        <span class="confirm-icon" aria-hidden="true">!</span>
+        <div>
+            <h1>Payment not completed</h1>
+            <p class="muted">Order <strong>@Model.Number</strong> · @Money.Format(Model.Total)</p>
+            <p>Nothing was charged. Your products are kept for you for a short while: you can try again, pay with another card, or cancel the order.</p>
+        </div>
+    </header>
+
+    <div class="pay-now">
+        <form method="post" action="/checkout/pay/@Model.Id" data-loading-text="Opening the payment page…">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-primary">Try again</button>
+        </form>
+        <form method="post" action="/account/orders/@Model.Id/cancel" data-confirm="Cancel this order? The products go back on sale.">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-danger-ghost">Cancel the order</button>
+        </form>
+        <a class="btn btn-ghost" href="/account/orders/@Model.Id">View the order</a>
+    </div>
+
+    <section class="panel">
+        <partial name="_OrderDetails" model="Model" />
+    </section>
+</div>

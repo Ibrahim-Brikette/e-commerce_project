@@ -1,0 +1,115 @@
+﻿@model DashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<header class="manage-head">
+    <div>
+        <h1>Hello@(string.IsNullOrWhiteSpace(Model.FirstName) ? "" : ", " + Model.FirstName)</h1>
+        <p class="muted">@DateTime.Now.ToString("dddd d MMMM yyyy")</p>
+    </div>
+</header>
+
+@if (Model.Orders is { } o)
+{
+    <section class="stat-grid">
+        <a class="stat" asp-area="Manage" asp-controller="Orders" asp-action="Index">
+            <span class="stat-label">Orders today</span>
+            <span class="stat-value">@o.TodayCount</span>
+            <span class="stat-note">@(Model.CanReports ? Money.Format(o.TodayTotal) : "placed today")</span>
+        </a>
+        <a class="stat @(o.ToConfirm > 0 ? "stat-alert" : "")" asp-area="Manage" asp-controller="Orders" asp-action="Index" asp-route-tab="to-confirm">
+            <span class="stat-label">To confirm</span>
+            <span class="stat-value">@o.ToConfirm</span>
+            <span class="stat-note">pending orders</span>
+        </a>
+        <a class="stat" asp-area="Manage" asp-controller="Orders" asp-action="Index" asp-route-tab="to-ship">
+            <span class="stat-label">To ship</span>
+            <span class="stat-value">@o.ToShip</span>
+            <span class="stat-note">confirmed orders</span>
+        </a>
+        <a class="stat" asp-area="Manage" asp-controller="Orders" asp-action="Index" asp-route-tab="shipped">
+            <span class="stat-label">Out for delivery</span>
+            <span class="stat-value">@o.OutForDelivery</span>
+            <span class="stat-note">@(Model.CanReports ? Money.Format(o.CashToCollect) + " cash to collect" : "shipped orders")</span>
+        </a>
+        @if (Model.CanReports)
+        {
+            <a class="stat" asp-area="Manage" asp-controller="Reports" asp-action="Index">
+                <span class="stat-label">Last 30 days</span>
+                <span class="stat-value">@Money.Format(o.Last30DaysTotal)</span>
+                <span class="stat-note">@o.Last30DaysCount order@(o.Last30DaysCount == 1 ? "" : "s"), cancelled ones excluded · Reports →</span>
+            </a>
+        }
+    </section>
+}
+
+<div class="dash-grid">
+    @if (Model.CanOrders)
+    {
+        <section class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Latest orders</h2>
+                <a class="small-link" asp-area="Manage" asp-controller="Orders" asp-action="Index">All orders →</a>
+            </div>
+            @if (Model.RecentOrders.Count == 0)
+            {
+                <p class="muted">No order yet.</p>
+            }
+            else
+            {
+                <ul class="dash-list">
+                    @foreach (var order in Model.RecentOrders)
+                    {
+                        <li>
+                            <a class="strong" asp-area="Manage" asp-controller="Orders" asp-action="Details" asp-route-id="@order.Id">@OrderNumber.For(order.Id)</a>
+                            <span class="muted small">@(order.CustomerName ?? order.CustomerEmail) · @order.OrderDate.ToLocalTime().ToString("d MMM HH:mm")</span>
+                            <span class="status @OrderText.StatusClass(order.Status)">@OrderText.Status(order.Status)</span>
+                            <span class="num">@(Model.CanReports ? Money.Format(order.TotalAmount) : order.ItemCount + " item" + (order.ItemCount == 1 ? "" : "s"))</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+
+    @if (Model.Products is { } p)
+    {
+        <section class="panel">
+            <div class="panel-head">
+                <h2 class="panel-title">Stock</h2>
+                <a class="small-link" asp-area="Manage" asp-controller="Products" asp-action="Index" asp-route-lowStock="true">Low stock list →</a>
+            </div>
+            <p class="muted small">@p.Visible visible product@(p.Visible == 1 ? "" : "s") · @p.Hidden hidden · @p.OutOfStockVariants variant@(p.OutOfStockVariants == 1 ? "" : "s") out of stock</p>
+            @if (p.LowStock.Count == 0)
+            {
+                <p class="muted">Nothing is running low.</p>
+            }
+            else
+            {
+                <ul class="dash-list">
+                    @foreach (var row in p.LowStock)
+                    {
+                        <li>
+                            <a class="strong" asp-area="Manage" asp-controller="Products" asp-action="Edit" asp-route-id="@row.ProductId">@row.ProductName</a>
+                            <span class="muted small">@row.VariantLabel</span>
+                            <span class="num"><span class="@(row.Stock == 0 ? "stock-out" : "stock-low")">@(row.Stock == 0 ? "Out of stock" : row.Stock + " left")</span></span>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    }
+
+    @if (Model.CanUsers || Model.CanRoles || Model.CanReports)
+    {
+        <section class="panel">
+            <h2 class="panel-title">People</h2>
+            <div class="dash-links">
+                @if (Model.CanUsers) { <a class="btn btn-outline btn-sm" asp-area="Manage" asp-controller="Users" asp-action="Index">Users</a> }
+                @if (Model.CanRoles) { <a class="btn btn-outline btn-sm" asp-area="Manage" asp-controller="Roles" asp-action="Index">Roles &amp; permissions</a> }
+                @if (Model.CanReports) { <a class="btn btn-outline btn-sm" asp-area="Manage" asp-controller="Reports" asp-action="Index">Reports</a> }
+            </div>
+        </section>
+    }
+</div>

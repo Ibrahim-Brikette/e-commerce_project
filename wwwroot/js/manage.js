@@ -3,12 +3,7 @@
 (function () {
     "use strict";
 
-    // 1. Confirmation before a delete: <form data-confirm="Delete this?">
-    document.querySelectorAll("form[data-confirm]").forEach(function (form) {
-        form.addEventListener("submit", function (event) {
-            if (!window.confirm(form.getAttribute("data-confirm"))) event.preventDefault();
-        });
-    });
+    // 1. Confirmation before a delete (<form data-confirm="Delete this?">) is done by site.js, for every page
 
     // 2. Filters of the product table apply as soon as they change (search: after a short pause)
     document.querySelectorAll("form[data-auto-submit]").forEach(function (form) {

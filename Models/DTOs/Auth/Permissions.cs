@@ -48,6 +48,12 @@
             public const string UpdatePayment = "Permissions.Orders.UpdatePayment";
         }
 
+        // Money figures: /Manage/Reports, the revenue cards of the dashboard, /api/admin/reports
+        public static class Reports
+        {
+            public const string View = "Permissions.Reports.View";
+        }
+
         public static IEnumerable<string> GetAll() =>
             typeof(Permissions)
                 .GetNestedTypes()

@@ -1,0 +1,168 @@
+﻿@model ManageUserViewModel
+@{
+    var d = Model.Details;
+    var u = d.User;
+    ViewData["Title"] = string.IsNullOrWhiteSpace(u.FullName) ? u.Email : u.FullName;
+}
+
+<header class="manage-head">
+    <div>
+        <a class="back-link" asp-area="Manage" asp-action="Index">← Users</a>
+        <h1>@(string.IsNullOrWhiteSpace(u.FullName) ? u.Email : u.FullName) @if (Model.IsMe) { <span class="tag">You</span> }</h1>
+        <p class="muted">@u.Email</p>
+    </div>
+</header>
+
+<div class="order-admin">
+    <div>
+        <section class="panel">
+            <h2 class="panel-title">Account</h2>
+            <dl class="readonly-facts">
+                <dt>Username</dt><dd>@u.UserName</dd>
+                <dt>Phone</dt><dd>@(u.Phone ?? "—")</dd>
+                <dt>Email</dt><dd>@(u.EmailConfirmed ? "Verified" : "Not verified")</dd>
+                <dt>Orders</dt><dd>@u.OrderCount · @Money.Format(d.OrdersTotal) (cancelled ones excluded)</dd>
+                <dt>Addresses</dt><dd>@d.AddressCount</dd>
+                <dt>State</dt>
+                <dd>
+                    @if (u.IsBanned) { <span class="status status-bad">Banned</span> }
+                    else if (u.IsLocked) { <span class="status status-wait">Locked until @d.LockoutEnd?.ToLocalTime().ToString("d MMM HH:mm")</span> }
+                    else { <span class="status status-ok">Active</span> }
+                    @if (d.FailedLogins > 0) { <span class="muted small">@d.FailedLogins failed login@(d.FailedLogins == 1 ? "" : "s")</span> }
+                </dd>
+            </dl>
+        </section>
+
+        @if (Model.CanSeeOrders)
+        {
+            <section class="panel">
+                <div class="panel-head">
+                    <h2 class="panel-title">Latest orders</h2>
+                    @if (u.OrderCount > 0) { <a class="small-link" asp-area="Manage" asp-controller="Orders" asp-action="Index" asp-route-userId="@u.Id">All @u.OrderCount →</a> }
+                </div>
+                @if (Model.RecentOrders.Count == 0)
+                {
+                    <p class="muted">No order.</p>
+                }
+                else
+                {
+                    <ul class="dash-list">
+                        @foreach (var o in Model.RecentOrders)
+                        {
+                            <li>
+                                <a class="strong" asp-area="Manage" asp-controller="Orders" asp-action="Details" asp-route-id="@o.Id">@OrderNumber.For(o.Id)</a>
+                                <span class="muted small">@o.OrderDate.ToLocalTime().ToString("d MMM yyyy")</span>
+                                <span class="status @OrderText.StatusClass(o.Status)">@OrderText.Status(o.Status)</span>
+                                <span class="num">@Money.Format(o.TotalAmount)</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+        }
+
+        @if (Model.Access is { } access)
+        {
+            <section class="panel">
+                <h2 class="panel-title">Roles</h2>
+                <div class="chip-row">
+                    @foreach (var role in access.Roles)
+                    {
+                        <form method="post" asp-area="Manage" asp-action="RemoveRole" asp-route-id="@u.Id" class="chip-form"
+                              data-confirm="Remove the role @role from this user?">
+                            <input type="hidden" name="role" value="@role" />
+                            <span class="type-badge role-badge">@role <button type="submit" class="chip-x" aria-label="Remove @role">×</button></span>
+                        </form>
+                    }
+                    @if (access.Roles.Count == 0) { <span class="muted small">No role.</span> }
+                </div>
+                @{ var missingRoles = Model.AllRoles.Except(access.Roles).ToList(); }
+                @if (missingRoles.Count > 0)
+                {
+                    <form method="post" asp-area="Manage" asp-action="AddRole" asp-route-id="@u.Id" class="inline-add">
+                        <select name="role" aria-label="Role to give">
+                            @foreach (var role in missingRoles) { <option value="@role">@role</option> }
+                        </select>
+                        <button type="submit" class="btn btn-outline btn-sm">Give role</button>
+                    </form>
+                }
+
+                <h2 class="panel-title sub">Extra permissions</h2>
+                <p class="muted small">Given to this user only, on top of their roles.</p>
+                <div class="chip-row">
+                    @foreach (var permission in access.DirectPermissions)
+                    {
+                        <form method="post" asp-area="Manage" asp-action="RemovePermission" asp-route-id="@u.Id" class="chip-form">
+                            <input type="hidden" name="permission" value="@permission" />
+                            <span class="type-badge role-badge" title="@PermissionText.Help(permission)">@PermissionText.Group(permission): @PermissionText.Label(permission) <button type="submit" class="chip-x" aria-label="Remove">×</button></span>
+                        </form>
+                    }
+                    @if (access.DirectPermissions.Count == 0) { <span class="muted small">None.</span> }
+                </div>
+                @if (PermissionText.Grouped().SelectMany(g => g).Any(p => !access.EffectivePermissions.Contains(p)))
+                {
+                    <form method="post" asp-area="Manage" asp-action="AddPermission" asp-route-id="@u.Id" class="inline-add">
+                        <select name="permission" aria-label="Permission to give">
+                            @foreach (var group in PermissionText.Grouped().Where(g => g.Any(p => !access.EffectivePermissions.Contains(p))))
+                            {
+                                <optgroup label="@group.Key">
+                                    @foreach (var permission in group.Where(p => !access.EffectivePermissions.Contains(p)))
+                                    {
+                                        <option value="@permission">@PermissionText.Label(permission)</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-outline btn-sm">Give permission</button>
+                    </form>
+                }
+                else
+                {
+                    <p class="muted small">This user already has every permission.</p>
+                }
+
+                <details class="effective">
+                    <summary>What this user can do (@access.EffectivePermissions.Count permission@(access.EffectivePermissions.Count == 1 ? "" : "s"))</summary>
+                    <ul>
+                        @foreach (var permission in access.EffectivePermissions)
+                        {
+                            <li><strong>@PermissionText.Group(permission)</strong>: @PermissionText.Label(permission)</li>
+                        }
+                    </ul>
+                </details>
+                <p class="muted small">Changes reach the user at their next login, or within 15 minutes.</p>
+            </section>
+        }
+    </div>
+
+    <aside class="order-side">
+        @if (Model.CanManageUser)
+        {
+            <section class="panel">
+                <h2 class="panel-title">Actions</h2>
+                <div class="action-stack">
+                    @if (u.IsLocked && !u.IsBanned)
+                    {
+                        <form method="post" asp-area="Manage" asp-action="Unlock" asp-route-id="@u.Id">
+                            <button type="submit" class="btn btn-outline btn-block">Unlock now</button>
+                        </form>
+                    }
+                    @if (u.IsBanned)
+                    {
+                        <form method="post" asp-area="Manage" asp-action="Unban" asp-route-id="@u.Id">
+                            <button type="submit" class="btn btn-primary btn-block">Unban</button>
+                        </form>
+                    }
+                    else if (!Model.IsMe)
+                    {
+                        <form method="post" asp-area="Manage" asp-action="Ban" asp-route-id="@u.Id"
+                              data-confirm="Ban this user? They are logged out everywhere and cannot log in until unbanned.">
+                            <button type="submit" class="btn btn-danger-ghost btn-block">Ban</button>
+                        </form>
+                    }
+                </div>
+                <p class="muted small">A ban logs the user out everywhere. Locked means too many wrong passwords: it ends by itself.</p>
+            </section>
+        }
+    </aside>
+</div>

@@ -1,0 +1,47 @@
+﻿@model OrderView
+@{
+    ViewData["Title"] = "Order " + Model.Number;
+    ViewData["AccountTab"] = "orders";
+}
+
+<div class="container account-page">
+    <partial name="_AccountNav" />
+
+    <section class="account-main">
+        <a class="small-link" href="/account/orders">← My orders</a>
+        <header class="account-head">
+            <h1>Order @Model.Number</h1>
+            <p class="muted">Placed on @Model.OrderDate.ToLocalTime().ToString("d MMMM yyyy, HH:mm")</p>
+        </header>
+
+        <p class="alert alert-info">@OrderText.ForCustomer(Model)</p>
+
+        @if (Model.CanPayOnline || Model.CustomerCanCancel)
+        {
+            <div class="pay-now">
+                @if (Model.CanPayOnline)
+                {
+                    <form method="post" action="/checkout/pay/@Model.Id" data-loading-text="Opening the payment page…">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-primary">Pay now by card</button>
+                    </form>
+                }
+                @if (Model.CustomerCanCancel)
+                {
+                    <form method="post" action="/account/orders/@Model.Id/cancel" data-confirm="Cancel order @Model.Number? The products go back on sale.">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-danger-ghost">Cancel the order</button>
+                    </form>
+                }
+            </div>
+        }
+        else if (Model.Status is OrderStatus.Pending or OrderStatus.Confirmed && Model.PaymentStatus == PaymentStatus.Paid)
+        {
+            <p class="muted small">Paid by card: to cancel it, please contact the shop so we can refund you.</p>
+        }
+
+        <section class="panel">
+            <partial name="_OrderDetails" model="Model" />
+        </section>
+    </section>
+</div>

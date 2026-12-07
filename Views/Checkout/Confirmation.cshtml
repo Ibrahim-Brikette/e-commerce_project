@@ -1,0 +1,37 @@
+﻿@model OrderView
+@{
+    ViewData["Title"] = "Order " + Model.Number;
+    var waitingForCard = Model.CanPayOnline;
+    var title = Model.Status == OrderStatus.Cancelled ? "This order is cancelled"
+        : waitingForCard ? "Your order is saved"
+        : "Thank you, your order is placed";
+}
+
+<div class="container order-page">
+    <header class="confirm-head @(waitingForCard || Model.Status == OrderStatus.Cancelled ? "is-waiting" : "")">
+        <span class="confirm-icon" aria-hidden="true">@(waitingForCard ? "!" : Model.Status == OrderStatus.Cancelled ? "×" : "✓")</span>
+        <div>
+            <h1>@title</h1>
+            <p class="muted">Order <strong>@Model.Number</strong> · @Model.OrderDate.ToLocalTime().ToString("d MMMM yyyy, HH:mm")</p>
+            <p>@OrderText.ForCustomer(Model)</p>
+        </div>
+    </header>
+
+    @if (waitingForCard)
+    {
+        <form method="post" action="/checkout/pay/@Model.Id" class="pay-now" data-loading-text="Opening the payment page…">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-primary">Pay now by card</button>
+            <span class="muted small">You will be sent to Stripe's secure page.</span>
+        </form>
+    }
+
+    <section class="panel">
+        <partial name="_OrderDetails" model="Model" />
+    </section>
+
+    <p class="order-links">
+        <a class="btn btn-outline" href="/account/orders">My orders</a>
+        <a class="btn btn-ghost" href="/shop">Continue shopping</a>
+    </p>
+</div>

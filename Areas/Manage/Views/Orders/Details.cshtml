@@ -1,0 +1,84 @@
+﻿@model ManageOrderViewModel
+@{
+    var o = Model.Order;
+    ViewData["Title"] = "Order " + o.Number;
+}
+
+<header class="manage-head">
+    <div>
+        <a class="back-link" asp-area="Manage" asp-action="Index">← Orders</a>
+        <h1>Order @o.Number</h1>
+        <p class="muted">Placed @o.OrderDate.ToLocalTime().ToString("dddd d MMMM yyyy, HH:mm")</p>
+    </div>
+</header>
+
+<div class="order-admin">
+    <section class="panel">
+        <partial name="_OrderDetails" model="o" />
+    </section>
+
+    <aside class="order-side">
+        <section class="panel">
+            <h2 class="panel-title">Customer</h2>
+            <p class="customer-lines">
+                <strong>@o.CustomerName</strong><br />
+                <a href="mailto:@o.CustomerEmail">@o.CustomerEmail</a><br />
+                @if (!string.IsNullOrWhiteSpace(o.CustomerPhone)) { <a href="tel:@o.CustomerPhone">@o.CustomerPhone</a><br /> }
+            </p>
+            <p class="small">
+                <a asp-area="Manage" asp-controller="Orders" asp-action="Index" asp-route-userId="@o.UserId">All orders of this customer</a>
+            </p>
+        </section>
+
+        <section class="panel">
+            <h2 class="panel-title">Status</h2>
+            <p><span class="status @OrderText.StatusClass(o.Status)">@OrderText.Status(o.Status)</span></p>
+            @if (!Model.CanUpdateStatus)
+            {
+                <p class="muted small">Changing the status needs the permission "Change order status".</p>
+            }
+            else if (!Model.NextStatuses.Any())
+            {
+                <p class="muted small">This order is finished: its status cannot change any more.</p>
+            }
+            else
+            {
+                <div class="action-stack">
+                    @foreach (var next in Model.NextStatuses)
+                    {
+                        <form method="post" asp-area="Manage" asp-action="SetStatus" asp-route-id="@o.Id"
+                              data-confirm="@(next.Danger ? $"Cancel order {o.Number}? The products go back on sale." + (o.PaymentStatus == PaymentStatus.Paid && o.PaymentMethod == PaymentMethod.Stripe ? " It was paid by card: refund it in the Stripe Dashboard, then mark it refunded here." : "") : null)">
+                            <input type="hidden" name="status" value="@next.Status" />
+                            <button type="submit" class="btn @(next.Danger ? "btn-danger-ghost" : "btn-primary") btn-block">@next.Label</button>
+                        </form>
+                    }
+                </div>
+            }
+        </section>
+
+        <section class="panel">
+            <h2 class="panel-title">Payment</h2>
+            <p>@OrderText.Method(o.PaymentMethod) · <span class="status @OrderText.PaymentClass(o.PaymentStatus)">@OrderText.Payment(o.PaymentStatus)</span></p>
+            @if (o.PaymentMethod == PaymentMethod.Stripe)
+            {
+                <p class="muted small">Card payments are recorded by Stripe automatically. Refunds are made in the Stripe Dashboard; record them here afterwards.</p>
+            }
+            @if (Model.CanUpdatePayment && Model.PaymentChoices.Any())
+            {
+                <div class="action-stack">
+                    @foreach (var choice in Model.PaymentChoices)
+                    {
+                        <form method="post" asp-area="Manage" asp-action="SetPayment" asp-route-id="@o.Id">
+                            <input type="hidden" name="status" value="@choice.Status" />
+                            <button type="submit" class="btn @(choice.Status == PaymentStatus.Paid ? "btn-primary" : "btn-outline") btn-block">@choice.Label</button>
+                        </form>
+                    }
+                </div>
+            }
+            else if (!Model.CanUpdatePayment)
+            {
+                <p class="muted small">Changing the payment needs the permission "Change payment status".</p>
+            }
+        </section>
+    </aside>
+</div>

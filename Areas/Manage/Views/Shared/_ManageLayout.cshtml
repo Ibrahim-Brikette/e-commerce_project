@@ -8,6 +8,10 @@
     var canProducts = ManagePolicies.HasAny(User, ManagePolicies.ProductPermissions);
     var canCategories = ManagePolicies.HasAny(User, Permissions.Categories.Manage);
     var canBrands = ManagePolicies.HasAny(User, Permissions.Brands.Manage);
+    var canOrders = ManagePolicies.HasAny(User, Permissions.Orders.ViewAll);
+    var canUsers = ManagePolicies.HasAny(User, ManagePolicies.UserPermissions);
+    var canRoles = ManagePolicies.HasAny(User, Permissions.Roles.Manage);
+    var canReports = ManagePolicies.HasAny(User, Permissions.Reports.View);
     var success = TempData["ManageSuccess"] as string;
     var error = TempData["ManageError"] as string;
 }
@@ -15,6 +19,17 @@
 <div class="manage">
     <aside class="manage-nav" aria-label="Management menu">
         <p class="manage-nav-title">Manage</p>
+        <a class="@(controller == "Home" ? "active" : "")" asp-area="Manage" asp-controller="Home" asp-action="Index">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12 12 4l9 8"/><path d="M5 10v10h14V10"/></svg>
+            Dashboard
+        </a>
+        @if (canOrders)
+        {
+            <a class="@(controller == "Orders" ? "active" : "")" asp-area="Manage" asp-controller="Orders" asp-action="Index">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>
+                Orders
+            </a>
+        }
         @if (canProducts)
         {
             <a class="@(controller == "Products" ? "active" : "")" asp-area="Manage" asp-controller="Products" asp-action="Index">
@@ -34,6 +49,27 @@
             <a class="@(controller == "Brands" ? "active" : "")" asp-area="Manage" asp-controller="Brands" asp-action="Index">
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
                 Brands
+            </a>
+        }
+        @if (canReports)
+        {
+            <a class="@(controller == "Reports" ? "active" : "")" asp-area="Manage" asp-controller="Reports" asp-action="Index">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+                Reports
+            </a>
+        }
+        @if (canUsers)
+        {
+            <a class="@(controller == "Users" ? "active" : "")" asp-area="Manage" asp-controller="Users" asp-action="Index">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M17 3.5a4 4 0 0 1 0 8.5M22 21a7 7 0 0 0-4-6.3"/></svg>
+                Users
+            </a>
+        }
+        @if (canRoles)
+        {
+            <a class="@(controller == "Roles" ? "active" : "")" asp-area="Manage" asp-controller="Roles" asp-action="Index">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/></svg>
+                Roles
             </a>
         }
         <a class="manage-nav-back" asp-area="" asp-controller="Home" asp-action="Index">← Back to the shop</a>

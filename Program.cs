@@ -124,6 +124,9 @@ builder.Services.AddScoped<ICartService, CartService>();
 // Cart of the pages: database cart when logged in, protected cookie for visitors (Services/ShopCartService.cs)
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IShopCartService, ShopCartService>();
+builder.Services.AddScoped<IOrderViewService, OrderViewService>();   // orders as the pages show them
+builder.Services.AddScoped<IManageReadService, ManageReadService>(); // /Manage dashboard and user list
+builder.Services.AddScoped<IReportService, ReportService>();         // /Manage/Reports and /api/admin/reports
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IWishListService, WishListService>();
 builder.Services.AddScoped<IAddressService, AddressService>();
@@ -189,17 +192,24 @@ using (var scope = app.Services.CreateScope())
 
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
+    app.UseExceptionHandler("/error/500");   // pages: friendly "Something went wrong" (ErrorController)
     app.UseHsts();
 }
 
 // /api requests: exceptions -> ProblemDetails JSON (ApiExceptionHandler), and empty error
 // responses (401, 403, 404 for unknown routes...) also get a ProblemDetails body.
-// Pages keep the developer error page (Development) or /Home/Error (Production).
+// Pages keep the developer error page (Development) or /error/500 (Production).
 app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/api"), api =>
 {
     api.UseExceptionHandler();
     api.UseStatusCodePages();
+});
+
+// Pages: an empty error response (404 product not found, 403...) shows the friendly page /error/{code},
+// keeping the status code. The API is not concerned: it keeps its JSON answers above.
+app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api"), pages =>
+{
+    pages.UseStatusCodePagesWithReExecute("/error/{0}");
 });
 
 app.UseHttpsRedirection();

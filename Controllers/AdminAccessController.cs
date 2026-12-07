@@ -33,6 +33,27 @@ public class AdminAccessController : ControllerBase
     public async Task<IActionResult> GetRoles() => Ok(await _access.GetRolesAsync());
 
     /// <summary>
+    /// POST /api/admin/roles: create a role, without any permission yet. Body: { "name": "Stock keeper" }.
+    /// 400 for a bad name, 409 if it exists.
+    /// </summary>
+    [HttpPost("roles")]
+    public async Task<IActionResult> CreateRole([FromBody] CreateRoleDto dto)
+    {
+        var result = await _access.CreateRoleAsync(dto.Name);
+        return StatusCode(result.Succeeded ? 201 : result.StatusCode, result);
+    }
+
+    /// <summary>
+    /// DELETE /api/admin/roles/{roleName}: delete a role nobody has any more. Admin and Customer cannot be deleted.
+    /// </summary>
+    [HttpDelete("roles/{roleName}")]
+    public async Task<IActionResult> DeleteRole(string roleName)
+    {
+        var result = await _access.DeleteRoleAsync(roleName);
+        return StatusCode(result.StatusCode, result);
+    }
+
+    /// <summary>
     /// PUT /api/admin/roles/{roleName}/permissions: set EXACTLY which permissions a role has (replaces the list).
     /// Body: { "permissions": ["Permissions.Orders.ViewAll", ...] }. The Admin role cannot be edited (it always has all).
     /// </summary>
