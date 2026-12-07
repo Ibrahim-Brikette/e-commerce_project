@@ -106,6 +106,9 @@ builder.Services.AddAuthorization(options =>
         options.AddPolicy(permission, policy =>
             policy.RequireClaim(Permissions.ClaimType, permission));
     }
+
+    // "At least one of" policies for the /Manage pages (see Infrastructure/ManagePolicies.cs)
+    ManagePolicies.Register(options);
 });
 
 // 4. Register Repositories & Services
@@ -118,6 +121,9 @@ builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IBrandService, BrandService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ICartService, CartService>();
+// Cart of the pages: database cart when logged in, protected cookie for visitors (Services/ShopCartService.cs)
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IShopCartService, ShopCartService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IWishListService, WishListService>();
 builder.Services.AddScoped<IAddressService, AddressService>();
@@ -197,6 +203,17 @@ app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/api"), api =>
 });
 
 app.UseHttpsRedirection();
+
+// Pages and forms use English number and date formats whatever the PC's language is,
+// so a price typed as 49.90 is read correctly (a French Windows would expect 49,90).
+var shopCulture = new System.Globalization.CultureInfo("en-US");
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new Microsoft.AspNetCore.Localization.RequestCulture(shopCulture),
+    SupportedCultures = new[] { shopCulture },
+    SupportedUICultures = new[] { shopCulture }
+});
+
 app.UseRouting();
 
 // Renews the login cookies before they expire (must run before UseAuthentication)
@@ -212,6 +229,12 @@ app.UseStaticFiles();
 
 app.MapStaticAssets();
 app.MapControllers(); // Required for [Route("api/...")] controllers
+
+// Management pages: /Manage/{controller}/{action}/{id?} (Areas/Manage), protected by permissions
+app.MapControllerRoute(
+    name: "areas",
+    pattern: "{area:exists}/{controller=Home}/{action=Index}/{id?}")
+    .WithStaticAssets();
 
 app.MapControllerRoute(
     name: "default",

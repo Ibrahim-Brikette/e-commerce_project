@@ -1,7 +1,9 @@
 using e_commerce.DTOs.Auth;
 using e_commerce.Infrastructure;
 using e_commerce.Models.ViewModels.Account;
+using e_commerce.Services;
 using e_commerce.Services.Auth;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Text.Json;
@@ -22,11 +24,13 @@ public class AccountController : Controller
     private const string ResultKey = "AccountResult";
 
     private readonly IAuthService _auth;
+    private readonly IShopCartService _cart;
     private readonly ILogger<AccountController> _logger;
 
-    public AccountController(IAuthService auth, ILogger<AccountController> logger)
+    public AccountController(IAuthService auth, IShopCartService cart, ILogger<AccountController> logger)
     {
         _auth = auth;
+        _cart = cart;
         _logger = logger;
     }
 
@@ -65,6 +69,12 @@ public class AccountController : Controller
         }
 
         AuthCookies.Set(Response, result.Data);
+
+        // A cart filled before logging in (cookie) moves into the account's cart
+        var userId = Guid.Parse(new JsonWebToken(result.Data.AccessToken).Subject);
+        var mergeNote = await _cart.MergeGuestCartAsync(userId);
+        if (mergeNote is not null) SiteFlash.Success(TempData, mergeNote, "/cart", "View cart");
+
         return LocalRedirectOrHome(model.ReturnUrl);
     }
 

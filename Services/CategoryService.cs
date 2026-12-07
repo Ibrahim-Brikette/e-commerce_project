@@ -1,6 +1,7 @@
 // Services/CategoryService.cs
 using e_commerce.Exceptions;
 using e_commerce.Models.Entities;
+using e_commerce.Models.Entities.Enums;
 using e_commerce.Repositories;
 namespace e_commerce.Services;
 
@@ -34,8 +35,18 @@ public class CategoryService : ICategoryService
         if (existing is null) return false;
         if (string.IsNullOrWhiteSpace(category.Name)) throw new ArgumentException("Name is required.");
         await EnsureNameFreeAsync(category.Name.Trim(), category.Id);
+
+        // Clothing <-> Fragrance would leave products with details of the wrong kind: only while it is empty.
+        // Changing from or to "Other" is allowed (e.g. giving old categories their type once).
+        if (existing.ProductType != category.ProductType
+            && existing.ProductType != ProductType.Other && category.ProductType != ProductType.Other
+            && (await _products.FindAsync(p => p.CategoryId == category.Id)).Any())
+            throw new BusinessRuleException(
+                $"This category has products, so it cannot change from {existing.ProductType} to {category.ProductType}. Move its products first.");
+
         existing.Name = category.Name.Trim();
         existing.Description = category.Description;
+        existing.ProductType = category.ProductType;
         await _categories.SaveAsync();
         return true;
     }

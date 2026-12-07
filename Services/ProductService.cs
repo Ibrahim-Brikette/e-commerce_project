@@ -2,6 +2,7 @@ using e_commerce.Exceptions;
 using e_commerce.Models.Data;
 using e_commerce.Models.DTOs;
 using e_commerce.Models.Entities;
+using e_commerce.Models.Entities.Enums;
 using Microsoft.EntityFrameworkCore;
 namespace e_commerce.Services;
 
@@ -29,6 +30,13 @@ public class ProductService : IProductService
         await ValidateProductAsync(r.Name, r.Price, r.BrandId, r.CategoryId, r.Gender);
         if (r.ClothingDetails is not null && r.FragranceDetails is not null)
             throw new ArgumentException("A product is either clothing or fragrance, not both.");
+
+        // The details must match the category's product type
+        var categoryType = await _db.Categories.Where(c => c.Id == r.CategoryId).Select(c => c.ProductType).FirstAsync();
+        if (r.ClothingDetails is not null && categoryType == ProductType.Fragrance)
+            throw new ArgumentException("This category is for fragrances: clothing details are not allowed.");
+        if (r.FragranceDetails is not null && categoryType == ProductType.Clothing)
+            throw new ArgumentException("This category is for clothing: fragrance details are not allowed.");
 
         var product = new Product
         {
@@ -139,6 +147,7 @@ public class ProductService : IProductService
         variant.Description = description;
         variant.Sku = sku;
         variant.IsActive = r.IsActive;
+        variant.Price = CheckPrice(r.Price);
         await _db.SaveChangesAsync();
         return ToDto(variant);
     }
@@ -284,7 +293,8 @@ public class ProductService : IProductService
             Description = description,
             Sku = sku,
             Stock = r.InitialStock,
-            IsActive = r.IsActive
+            IsActive = r.IsActive,
+            Price = CheckPrice(r.Price)
         };
     }
 
@@ -323,7 +333,16 @@ public class ProductService : IProductService
     };
 
     private static VariantDto ToDto(ProductVariant v) =>
-        new(v.Id, v.Size, v.Color, v.Description, v.Label, v.Stock, v.Sku, v.IsActive);
+        new(v.Id, v.Size, v.Color, v.Description, v.Label, v.Stock, v.Sku, v.IsActive, v.Price);
+
+    // A variant's own price: empty = the product's price; otherwise above 0 with at most 2 decimals
+    private static decimal? CheckPrice(decimal? price)
+    {
+        if (price is null) return null;
+        if (price <= 0) throw new ArgumentException("A variant price must be above 0 (leave it empty to use the product's price).");
+        if (decimal.Round(price.Value, 2) != price.Value) throw new ArgumentException("A price can have at most 2 decimals.");
+        return price;
+    }
 
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 

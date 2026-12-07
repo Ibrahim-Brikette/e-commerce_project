@@ -1,0 +1,68 @@
+﻿@model ProductCardViewModel
+@* One product card: photo (second photo on hover), brand, name, price, badges, ♡. Used on the home page,
+   the shop, "you may also like" and the wishlist. *@
+@{
+    var p = Model.Product;
+    var url = $"/product/{p.Id}/{Slug.For(p.Name)}";
+    var isNew = p.CreatedAt > DateTime.UtcNow.AddDays(-CatalogLists.NewForDays);
+    var min = p.MinPrice ?? p.Price;
+    var max = p.MaxPrice ?? p.Price;
+    var here = Context.Request.Path + Context.Request.QueryString;
+    var signedIn = User.Identity?.IsAuthenticated == true;
+}
+
+<article class="card @(p.InStock ? "" : "is-sold-out")">
+    <a class="card-media" href="@url" tabindex="-1" aria-hidden="true">
+        @if (p.MainImageUrl is not null)
+        {
+            <img class="card-img" src="@p.MainImageUrl" alt="" loading="lazy" />
+            @if (p.SecondImageUrl is not null)
+            {
+                <img class="card-img card-img-alt" src="@p.SecondImageUrl" alt="" loading="lazy" />
+            }
+        }
+        else
+        {
+            <img class="card-img placeholder" src="~/img/placeholder.svg" alt="" />
+        }
+        <span class="card-badges">
+            @if (!p.InStock) { <span class="badge badge-dark">Sold out</span> }
+            else if (isNew) { <span class="badge">New</span> }
+        </span>
+    </a>
+
+    @* ♡: logged in = add/remove; visitor = Login first, then the product is added *@
+    @if (Model.ShowRemoveFromWishlist || signedIn)
+    {
+        <form class="card-wish" action="/wishlist/toggle/@p.Id" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnUrl" value="@here" />
+            <button type="submit" class="wish-btn @(Model.InWishlist ? "is-on" : "")"
+                    aria-label="@(Model.InWishlist ? "Remove from wishlist" : "Save to wishlist")" title="@(Model.InWishlist ? "Remove from wishlist" : "Save to wishlist")">
+                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+            </button>
+        </form>
+    }
+    else
+    {
+        <a class="card-wish wish-btn" href="/Account/Login?returnUrl=@Uri.EscapeDataString($"/wishlist/add/{p.Id}?returnUrl={Uri.EscapeDataString(here)}")"
+           aria-label="Save to wishlist" title="Save to wishlist">
+            <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
+        </a>
+    }
+
+    <div class="card-body">
+        <p class="card-brand">@p.BrandName</p>
+        <h3 class="card-title"><a href="@url">@p.Name</a></h3>
+        <p class="card-price">
+            @if (max > min)
+            {
+                <span class="muted">from</span> @Money.Format(min)
+            }
+            else
+            {
+                @Money.Format(min)
+            }
+        </p>
+    </div>
+</article>

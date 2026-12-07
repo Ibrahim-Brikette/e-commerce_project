@@ -63,4 +63,10 @@ public class WishListService : IWishListService
         var list = await _wishLists.GetByUserIdAsync(userId);
         return list?.Products.Any(i => i.ProductId == productId) ?? false;
     }
+
+    public async Task<HashSet<Guid>> GetProductIdsAsync(Guid userId)
+    {
+        var list = await _wishLists.GetByUserIdAsync(userId);
+        return list is null ? new HashSet<Guid>() : list.Products.Select(i => i.ProductId).ToHashSet();
+    }
 }

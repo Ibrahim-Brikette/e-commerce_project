@@ -1,24 +1,68 @@
-﻿@{
+﻿@model HomeViewModel
+@{
     ViewData["Title"] = "Home";
-    var signedIn = User.Identity?.IsAuthenticated == true;
 }
 
-@* Temporary home page: the shop pages (product list, product page, cart) come in the next phase *@
 <section class="hero">
     <div class="container hero-inner">
         <p class="hero-kicker">New season</p>
         <h1 class="hero-title">@ShopInfo.Tagline</h1>
-        <p class="hero-text">The catalogue is on its way. In the meantime, create your account so you're ready to order.</p>
+        <p class="hero-text">Browse freely. Create an account only when you're ready to order.</p>
         <div class="hero-actions">
-            @if (signedIn)
-            {
-                <span class="pill">You're logged in</span>
-            }
-            else
-            {
-                <a class="btn btn-primary" asp-controller="Account" asp-action="Register">Create an account</a>
-                <a class="btn btn-outline" asp-controller="Account" asp-action="Login">Log in</a>
-            }
+            <a class="btn btn-primary" href="/shop">Shop now</a>
+            <a class="btn btn-outline" href="/shop?sort=newest">New arrivals</a>
         </div>
     </div>
 </section>
+
+@if (Model.Categories.Count > 0)
+{
+    <section class="container section">
+        <div class="section-head"><h2>Shop by category</h2></div>
+        <div class="category-tiles">
+            @foreach (var c in Model.Categories)
+            {
+                <a class="category-tile type-tile-@c.ProductType.ToString().ToLowerInvariant()" href="/shop?categoryIds=@c.Id">
+                    <span class="tile-name">@c.Name</span>
+                    <span class="tile-count">@c.ProductCount product@(c.ProductCount == 1 ? "" : "s")</span>
+                </a>
+            }
+        </div>
+    </section>
+}
+
+<section class="container section">
+    <div class="section-head">
+        <h2>New arrivals</h2>
+        <a class="small-link" href="/shop?sort=newest">See all →</a>
+    </div>
+    @if (Model.NewArrivals.Count == 0)
+    {
+        <p class="muted">The catalogue is on its way. Come back soon.</p>
+    }
+    else
+    {
+        <div class="product-grid">
+            @foreach (var p in Model.NewArrivals)
+            {
+                <partial name="_ProductCard" model="new ProductCardViewModel(p, Model.Wishlist.Contains(p.Id))" />
+            }
+        </div>
+    }
+</section>
+
+@if (Model.Popular.Count > 0)
+{
+    <section class="container section">
+        <div class="section-head">
+            <h2>Most popular</h2>
+            <a class="small-link" href="/shop?sort=popular">See all →</a>
+        </div>
+        <div class="product-grid">
+            @foreach (var p in Model.Popular)
+            {
+                <partial name="_ProductCard" model="new ProductCardViewModel(p, Model.Wishlist.Contains(p.Id))" />
+            }
+        </div>
+    </section>
+}

@@ -1,0 +1,28 @@
+﻿@model BrandFormViewModel
+@{
+    ViewData["Title"] = "Rename brand";
+}
+
+<header class="manage-head">
+    <div>
+        <a class="back-link" asp-area="Manage" asp-action="Index">← Brands</a>
+        <h1>Rename brand</h1>
+    </div>
+</header>
+
+<form asp-area="Manage" asp-action="Edit" asp-route-id="@Model.Id" method="post" class="form panel narrow" novalidate>
+    <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+    <div class="field">
+        <label asp-for="Name"></label>
+        <input asp-for="Name" type="text" maxlength="100" autofocus />
+        <span asp-validation-for="Name" class="field-error"></span>
+    </div>
+    <div class="form-actions">
+        <a class="btn btn-ghost" asp-area="Manage" asp-action="Index">Cancel</a>
+        <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

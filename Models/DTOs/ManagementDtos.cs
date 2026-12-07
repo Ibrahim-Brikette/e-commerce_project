@@ -30,6 +30,35 @@ public record ProductUpdateRequest(
     [Required] Guid CategoryId,
     [Required] string Gender);
 
+// ---------- Product list of the /Manage pages (hidden products included) ----------
+
+public class ManageProductQuery
+{
+    public string? Search { get; set; }        // name, brand or SKU
+    public Guid? CategoryId { get; set; }
+    public Guid? BrandId { get; set; }
+    public string? Status { get; set; }        // all (default) | visible | hidden
+    public bool LowStock { get; set; }         // total stock of active variants is 5 or less
+    public string? Sort { get; set; }          // newest (default) | name | price | stock
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public record ManageProductRowDto(
+    Guid Id,
+    string Name,
+    string BrandName,
+    string CategoryName,
+    ProductType ProductType,
+    decimal Price,
+    decimal? MinVariantPrice,      // lowest own price of an active variant, if any
+    decimal? MaxVariantPrice,
+    int TotalStock,                // stock of the active variants
+    int VariantCount,
+    string? MainImageUrl,
+    bool IsActive,
+    DateTime CreatedAt);
+
 // PUT /api/products/{id}/active
 public record SetActiveRequest(bool IsActive);
 
@@ -43,14 +72,16 @@ public record VariantCreateRequest(
     [MaxLength(200)] string? Description,
     [MaxLength(64)] string? Sku,
     [Range(0, 1_000_000)] int InitialStock = 0,
-    bool IsActive = true);
+    bool IsActive = true,
+    [Range(0.01, 1_000_000)] decimal? Price = null);   // own price; null = the product's price
 
 public record VariantUpdateRequest(
     [MaxLength(20)] string? Size,
     [MaxLength(50)] string? Color,
     [MaxLength(200)] string? Description,
     [MaxLength(64)] string? Sku,
-    bool IsActive = true);
+    bool IsActive = true,
+    [Range(0.01, 1_000_000)] decimal? Price = null);   // own price; null = the product's price
 
 // Exactly one of the two: "set" replaces the stock, "adjust" adds (positive) or removes (negative) units
 public record StockUpdateRequest([Range(0, 1_000_000)] int? Set, [Range(-1_000_000, 1_000_000)] int? Adjust);
@@ -64,7 +95,9 @@ public record ImageAltTextRequest([MaxLength(300)] string? AltText);
 // ---------- Brands and categories ----------
 
 public record BrandRequest([Required, MaxLength(100)] string Name);
-public record CategoryRequest([Required, MaxLength(100)] string Name, [MaxLength(500)] string? Description);
+// ProductType: Other (default), Clothing or Fragrance
+public record CategoryRequest([Required, MaxLength(100)] string Name, [MaxLength(500)] string? Description,
+    ProductType ProductType = ProductType.Other);
 
 // ---------- Orders ----------
 

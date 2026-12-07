@@ -1,0 +1,505 @@
+﻿@model ProductPageViewModel
+@{
+    var f = Model.Form;
+    var p = Model.Product;
+    var isNew = Model.IsNew;
+    var type = Model.TypeOf(f.CategoryId);
+    ViewData["Title"] = isNew ? "New product" : p!.Name;
+    var typeName = type.ToString().ToLowerInvariant();
+}
+
+<header class="manage-head">
+    <div>
+        <a class="back-link" asp-area="Manage" asp-action="Index">← Products</a>
+        <h1>@(isNew ? "New product" : p!.Name)</h1>
+        @if (!isNew)
+        {
+            <p class="muted">
+                @if (p!.IsActive) { <span class="status status-on">Visible in the shop</span> }
+                else { <span class="status status-off">Hidden from the shop</span> }
+                · @p.UnitsSold sold · added @p.CreatedAt.ToString("d MMM yyyy")
+            </p>
+        }
+    </div>
+    @if (!isNew)
+    {
+        <nav class="jump-links" aria-label="Sections">
+            <a href="#details">Details</a>
+            <a href="#variants">Variants &amp; stock</a>
+            <a href="#photos">Photos</a>
+        </nav>
+    }
+</header>
+
+@* data-type (clothing / fragrance / other) shows the parts of the page for the category's type;
+   manage.js updates it when another category is chosen *@
+<div class="product-page" data-type-scope data-type="@typeName">
+
+@if (!isNew && !Model.CanEdit)
+{
+    <p class="alert alert-info">You can change the <strong>stock</strong> of this product. Other changes need the Products.Edit permission.</p>
+}
+
+@* ======================= Main form: basics + details (+ variants and photos when new) ======================= *@
+<form id="details" asp-area="Manage" asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@f.Id" method="post"
+      enctype="multipart/form-data" class="product-form" data-product-form novalidate>
+    <fieldset disabled="@(!Model.CanEdit)" class="plain">
+        <div asp-validation-summary="All" class="alert alert-error" role="alert"></div>
+
+        <section class="panel">
+            <h2 class="panel-title">Basics</h2>
+            <div class="form">
+                <div class="field">
+                    <label asp-for="Form.Name"></label>
+                    <input asp-for="Form.Name" type="text" maxlength="200" placeholder="e.g. Oud Night" />
+                    <span asp-validation-for="Form.Name" class="field-error"></span>
+                </div>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label asp-for="Form.CategoryId"></label>
+                        <select asp-for="Form.CategoryId" data-category-select>
+                            <option value="">Choose…</option>
+                            @foreach (var c in Model.Categories)
+                            {
+                                <option value="@c.Id" data-type="@c.ProductType.ToString().ToLowerInvariant()" selected="@(c.Id == f.CategoryId)">@c.Name (@CatalogLists.Label(c.ProductType))</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Form.CategoryId" class="field-error"></span>
+                        @if (Model.Categories.Count == 0)
+                        {
+                            <span class="field-help">No category yet. <a asp-controller="Categories" asp-area="Manage" asp-action="Create">Add one</a> first.</span>
+                        }
+                    </div>
+                    <div class="field">
+                        <label asp-for="Form.BrandId"></label>
+                        <select asp-for="Form.BrandId">
+                            <option value="">Choose…</option>
+                            @foreach (var b in Model.Brands)
+                            {
+                                <option value="@b.Id" selected="@(b.Id == f.BrandId)">@b.Name</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Form.BrandId" class="field-error"></span>
+                        @if (Model.Brands.Count == 0)
+                        {
+                            <span class="field-help">No brand yet. <a asp-controller="Brands" asp-area="Manage" asp-action="Index">Add one</a> first.</span>
+                        }
+                    </div>
+                </div>
+
+                <div class="field-row">
+                    <div class="field">
+                        <label asp-for="Form.Gender">For</label>
+                        <select asp-for="Form.Gender">
+                            @foreach (var g in ProductGenders.All)
+                            {
+                                <option value="@g" selected="@(g == f.Gender)">@g</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Form.Gender" class="field-error"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Form.Price"></label>
+                        <input asp-for="Form.Price" type="number" step="0.01" min="0.01" placeholder="49.90" />
+                        <span asp-validation-for="Form.Price" class="field-error"></span>
+                        <span class="field-help" data-show-for="fragrance">Bottle sizes can have their own price below; empty = this price.</span>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label asp-for="Form.Description"></label>
+                    <textarea asp-for="Form.Description" rows="4" maxlength="4000" placeholder="What makes it special"></textarea>
+                    <span asp-validation-for="Form.Description" class="field-error"></span>
+                </div>
+
+                <label class="switch">
+                    <input asp-for="Form.IsActive" type="checkbox" />
+                    <span class="switch-track" aria-hidden="true"></span>
+                    <span>Visible in the shop</span>
+                </label>
+            </div>
+        </section>
+
+        @* ---------- Details: the section of the chosen category's type ---------- *@
+        <section class="panel" data-section="clothing">
+            <h2 class="panel-title">Clothing details</h2>
+            <div class="form">
+                <div class="field-row">
+                    <div class="field">
+                        <label asp-for="Form.Material"></label>
+                        <input asp-for="Form.Material" type="text" maxlength="200" placeholder="e.g. 100% cotton" />
+                        <span asp-validation-for="Form.Material" class="field-error"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Form.Fit"></label>
+                        <select asp-for="Form.Fit">
+                            <option value="">Not specified</option>
+                            @foreach (var fit in CatalogLists.Fits)
+                            {
+                                <option value="@fit" selected="@(fit == f.Fit)">@fit</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Form.Fit" class="field-error"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel" data-section="fragrance">
+            <h2 class="panel-title">Fragrance details</h2>
+            <div class="form">
+                <div class="field-row">
+                    <div class="field">
+                        <label asp-for="Form.FragranceFamily"></label>
+                        <select asp-for="Form.FragranceFamily">
+                            <option value="">Choose…</option>
+                            @foreach (var fam in CatalogLists.FragranceFamilies)
+                            {
+                                <option value="@fam" selected="@(fam == f.FragranceFamily)">@fam</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Form.FragranceFamily" class="field-error"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Form.Concentration"></label>
+                        <select asp-for="Form.Concentration">
+                            <option value="">Not specified</option>
+                            @foreach (var con in CatalogLists.Concentrations)
+                            {
+                                <option value="@con" selected="@(con == f.Concentration)">@con</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Form.Concentration" class="field-error"></span>
+                    </div>
+                </div>
+
+                <div class="notes-grid">
+                    <div class="field">
+                        <label asp-for="Form.TopNotes"></label>
+                        <input asp-for="Form.TopNotes" type="text" maxlength="300" placeholder="Bergamot, Pink pepper" />
+                        <span class="field-help">First impression. Separate with commas.</span>
+                        <span asp-validation-for="Form.TopNotes" class="field-error"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Form.MiddleNotes"></label>
+                        <input asp-for="Form.MiddleNotes" type="text" maxlength="300" placeholder="Rose, Jasmine" />
+                        <span class="field-help">The heart, after a few minutes.</span>
+                        <span asp-validation-for="Form.MiddleNotes" class="field-error"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Form.BaseNotes"></label>
+                        <input asp-for="Form.BaseNotes" type="text" maxlength="300" placeholder="Oud, Amber, Musk" />
+                        <span class="field-help">What lasts for hours.</span>
+                        <span asp-validation-for="Form.BaseNotes" class="field-error"></span>
+                    </div>
+                </div>
+
+                <fieldset class="field">
+                    <legend>Season</legend>
+                    <div class="chip-checks">
+                        @foreach (var season in CatalogLists.Seasons)
+                        {
+                            <label class="chip-check">
+                                <input type="checkbox" name="Form.Seasons" value="@season" checked="@f.Seasons.Contains(season)" />
+                                <span>@season</span>
+                            </label>
+                        }
+                    </div>
+                    <span asp-validation-for="Form.Seasons" class="field-error"></span>
+                </fieldset>
+            </div>
+        </section>
+
+        <section class="panel panel-muted" data-section="other">
+            <p class="muted">This category's type is <strong>Other</strong>: no extra details. @(isNew ? "Leave the size empty for a single stock number, or add colours." : "")</p>
+        </section>
+
+        @if (isNew)
+        {
+            @* ---------- Variants (new product only) ---------- *@
+            <section class="panel">
+                <h2 class="panel-title">
+                    <span data-show-for="clothing">Sizes and colours</span>
+                    <span data-show-for="fragrance">Bottle sizes</span>
+                    <span data-show-for="other">Stock</span>
+                </h2>
+
+                <div class="variant-helper" data-show-for="clothing">
+                    <div class="field">
+                        <span class="label">Sizes</span>
+                        <div class="chip-checks">
+                            @foreach (var size in CatalogLists.ClothingSizes)
+                            {
+                                <label class="chip-check"><input type="checkbox" value="@size" data-gen-size /><span>@size</span></label>
+                            }
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="gen-other-sizes">Other sizes</label>
+                            <input id="gen-other-sizes" type="text" placeholder="38, 40, 42" data-gen-other-sizes />
+                        </div>
+                        <div class="field">
+                            <label for="gen-colors">Colours</label>
+                            <input id="gen-colors" type="text" placeholder="Black, White, Navy" data-gen-colors />
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" data-generate-variants>Generate variants</button>
+                    <span class="field-help">Creates one row for each size × colour. You can then fill the stock, or remove rows.</span>
+                </div>
+
+                <div class="variant-helper" data-show-for="fragrance">
+                    <span class="label">Quick add</span>
+                    <div class="chip-buttons">
+                        @foreach (var bottle in CatalogLists.BottleSizes)
+                        {
+                            <button type="button" class="chip" data-add-bottle="@bottle">+ @bottle</button>
+                        }
+                    </div>
+                </div>
+
+                @if (!Model.CanManageStock)
+                {
+                    <p class="alert alert-info">Stock starts at 0: setting stock needs the Products.ManageStock permission.</p>
+                }
+                <span asp-validation-for="Form.Variants" class="field-error"></span>
+
+                <div class="table-wrap">
+                    <table class="table variants-table" data-variant-table>
+                        <thead>
+                            <tr>
+                                <th>
+                                    <span data-show-for="clothing">Size</span>
+                                    <span data-show-for="fragrance">Bottle size</span>
+                                    <span data-show-for="other">Size</span>
+                                </th>
+                                <th data-hide-for="fragrance">Colour</th>
+                                <th>Own price <span class="muted small">(optional)</span></th>
+                                <th>Stock</th>
+                                <th>SKU <span class="muted small">(optional)</span></th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody data-variant-rows>
+                            @for (var i = 0; i < f.Variants.Count; i++)
+                            {
+                                <tr data-variant-row>
+                                    <td>
+                                        <input name="Form.Variants[@i].Size" value="@f.Variants[i].Size" type="text" maxlength="20" placeholder="M" />
+                                        <span asp-validation-for="Form.Variants[i].Size" class="field-error"></span>
+                                    </td>
+                                    <td data-hide-for="fragrance"><input name="Form.Variants[@i].Color" value="@f.Variants[i].Color" type="text" maxlength="50" placeholder="Black" /></td>
+                                    <td>
+                                        <input name="Form.Variants[@i].Price" value="@f.Variants[i].Price" type="number" step="0.01" min="0.01" placeholder="same" />
+                                        <span asp-validation-for="Form.Variants[i].Price" class="field-error"></span>
+                                    </td>
+                                    <td><input name="Form.Variants[@i].Stock" value="@f.Variants[i].Stock" type="number" min="0" step="1" disabled="@(!Model.CanManageStock)" /></td>
+                                    <td>
+                                        <input name="Form.Variants[@i].Sku" value="@f.Variants[i].Sku" type="text" maxlength="64" />
+                                        <span asp-validation-for="Form.Variants[i].Sku" class="field-error"></span>
+                                    </td>
+                                    <td><button type="button" class="icon-btn" data-remove-row aria-label="Remove this row">✕</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-add-row>+ Add a row</button>
+
+                <template data-variant-template>
+                    <tr data-variant-row>
+                        <td><input name="Form.Variants[__i__].Size" type="text" maxlength="20" placeholder="M" /></td>
+                        <td data-hide-for="fragrance"><input name="Form.Variants[__i__].Color" type="text" maxlength="50" placeholder="Black" /></td>
+                        <td><input name="Form.Variants[__i__].Price" type="number" step="0.01" min="0.01" placeholder="same" /></td>
+                        <td><input name="Form.Variants[__i__].Stock" type="number" min="0" step="1" value="0" disabled="@(!Model.CanManageStock)" /></td>
+                        <td><input name="Form.Variants[__i__].Sku" type="text" maxlength="64" /></td>
+                        <td><button type="button" class="icon-btn" data-remove-row aria-label="Remove this row">✕</button></td>
+                    </tr>
+                </template>
+            </section>
+
+            @* ---------- Photos (new product only) ---------- *@
+            <section class="panel">
+                <h2 class="panel-title">Photos</h2>
+                <label class="dropzone">
+                    <input type="file" name="Form.Photos" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple data-photo-input />
+                    <span class="dropzone-text"><strong>Choose photos</strong> or drop them here</span>
+                    <span class="field-help">Up to @e_commerce.Services.ProductImageService.MaxImagesPerProduct photos, 5 MB each, JPG, PNG or WebP. You can choose more several times.</span>
+                </label>
+                <p class="field-help"><span data-photo-note></span> ✕ removes a photo, <strong>Make main</strong> chooses the photo shown on the product cards.</p>
+                <p class="alert alert-error" data-photo-error hidden></p>
+                <div class="photo-preview" data-photo-preview></div>
+            </section>
+        }
+
+        @if (Model.CanEdit)
+        {
+            <div class="form-actions sticky-actions">
+                <a class="btn btn-ghost" asp-area="Manage" asp-action="Index">Cancel</a>
+                <button type="submit" class="btn btn-primary">@(isNew ? "Create product" : "Save changes")</button>
+            </div>
+        }
+    </fieldset>
+</form>
+
+@if (!isNew)
+{
+    var product = p!;
+
+    @* ======================= Variants and stock ======================= *@
+    <section id="variants" class="panel">
+        <h2 class="panel-title">Variants &amp; stock</h2>
+        <p class="muted small">
+            Own price empty = the product's price (@Money.Format(product.Price)).
+            A variant that was ordered cannot be deleted: switch it off instead.
+        </p>
+
+        <div class="variant-list">
+            @foreach (var v in product.Variants)
+            {
+                <div class="variant-item @(v.IsActive ? "" : "is-off")">
+                    <form asp-area="Manage" asp-action="UpdateVariant" asp-route-id="@product.Id" asp-route-variantId="@v.Id" method="post" class="variant-edit">
+                        <fieldset disabled="@(!Model.CanEdit)" class="plain variant-fields">
+                            <label class="mini"><span>Size</span><input name="Size" value="@v.Size" type="text" maxlength="20" /></label>
+                            <label class="mini" data-hide-for="fragrance"><span>Colour</span><input name="Color" value="@v.Color" type="text" maxlength="50" /></label>
+                            <label class="mini"><span>Own price</span><input name="Price" value="@v.Price" type="number" step="0.01" min="0.01" placeholder="same" /></label>
+                            <label class="mini"><span>SKU</span><input name="Sku" value="@v.Sku" type="text" maxlength="64" /></label>
+                            <label class="check mini-check"><input type="checkbox" name="IsActive" value="true" checked="@v.IsActive" /><span>On</span></label>
+                            <input type="hidden" name="IsActive" value="false" />
+                            @if (Model.CanEdit)
+                            {
+                                <button type="submit" class="btn btn-ghost btn-sm">Save</button>
+                            }
+                        </fieldset>
+                    </form>
+
+                    <form asp-area="Manage" asp-action="SetStock" asp-route-id="@product.Id" asp-route-variantId="@v.Id" method="post" class="variant-stock">
+                        <label class="mini">
+                            <span>Stock</span>
+                            <input name="stock" value="@v.Stock" type="number" min="0" step="1" disabled="@(!Model.CanManageStock)"
+                                   class="@(v.Stock == 0 ? "stock-out" : v.Stock <= 5 ? "stock-low" : "")" />
+                        </label>
+                        @if (Model.CanManageStock)
+                        {
+                            <button type="submit" class="btn btn-outline btn-sm">Set</button>
+                        }
+                    </form>
+
+                    @if (Model.CanEdit)
+                    {
+                        <form asp-area="Manage" asp-action="DeleteVariant" asp-route-id="@product.Id" asp-route-variantId="@v.Id" method="post" class="variant-delete"
+                              data-confirm="Delete the variant &quot;@v.Label&quot;?">
+                            <button type="submit" class="icon-btn" aria-label="Delete @v.Label">✕</button>
+                        </form>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (Model.CanEdit)
+        {
+            <form asp-area="Manage" asp-action="AddVariant" asp-route-id="@product.Id" method="post" class="variant-add">
+                <span class="label">Add a variant</span>
+                <div class="variant-fields">
+                    <label class="mini"><span>Size</span><input name="Size" type="text" maxlength="20" placeholder="@(type == ProductType.Fragrance ? "50 ml" : "M")" /></label>
+                    <label class="mini" data-hide-for="fragrance"><span>Colour</span><input name="Color" type="text" maxlength="50" placeholder="Black" /></label>
+                    <label class="mini"><span>Own price</span><input name="Price" type="number" step="0.01" min="0.01" placeholder="same" /></label>
+                    <label class="mini"><span>Stock</span><input name="Stock" type="number" min="0" step="1" value="0" disabled="@(!Model.CanManageStock)" /></label>
+                    <label class="mini"><span>SKU</span><input name="Sku" type="text" maxlength="64" /></label>
+                    <button type="submit" class="btn btn-primary btn-sm">Add</button>
+                </div>
+            </form>
+        }
+    </section>
+
+    @* ======================= Photos ======================= *@
+    <section id="photos" class="panel">
+        <h2 class="panel-title">Photos <span class="muted small">(@product.Images.Count / @e_commerce.Services.ProductImageService.MaxImagesPerProduct)</span></h2>
+
+        @if (product.Images.Count == 0)
+        {
+            <p class="muted">No photo yet. The shop shows a neutral placeholder until you add one.</p>
+        }
+        else
+        {
+            var ordered = product.Images.OrderBy(i => i.SortOrder).ToList();
+            <div class="photo-grid">
+                @for (var i = 0; i < ordered.Count; i++)
+                {
+                    var img = ordered[i];
+                    <figure class="photo-card @(img.IsMain ? "is-main" : "")">
+                        <img src="@img.Url" alt="@img.AltText" loading="lazy" />
+                        @if (img.IsMain) { <span class="photo-badge">Main</span> }
+                        @if (Model.CanEdit)
+                        {
+                            <figcaption class="photo-actions">
+                                <form asp-area="Manage" asp-action="MovePhoto" asp-route-id="@product.Id" asp-route-imageId="@img.Id" asp-route-direction="-1" method="post" class="inline-form">
+                                    <button type="submit" class="icon-btn" disabled="@(i == 0)" aria-label="Move earlier">←</button>
+                                </form>
+                                <form asp-area="Manage" asp-action="MovePhoto" asp-route-id="@product.Id" asp-route-imageId="@img.Id" asp-route-direction="1" method="post" class="inline-form">
+                                    <button type="submit" class="icon-btn" disabled="@(i == ordered.Count - 1)" aria-label="Move later">→</button>
+                                </form>
+                                @if (!img.IsMain)
+                                {
+                                    <form asp-area="Manage" asp-action="MainPhoto" asp-route-id="@product.Id" asp-route-imageId="@img.Id" method="post" class="inline-form">
+                                        <button type="submit" class="btn btn-ghost btn-xs">Make main</button>
+                                    </form>
+                                }
+                                <form asp-area="Manage" asp-action="DeletePhoto" asp-route-id="@product.Id" asp-route-imageId="@img.Id" method="post" class="inline-form"
+                                      data-confirm="Delete this photo?">
+                                    <button type="submit" class="icon-btn danger" aria-label="Delete photo">✕</button>
+                                </form>
+                            </figcaption>
+                        }
+                    </figure>
+                }
+            </div>
+        }
+
+        @if (Model.CanEdit && product.Images.Count < e_commerce.Services.ProductImageService.MaxImagesPerProduct)
+        {
+            <form asp-area="Manage" asp-action="UploadPhotos" asp-route-id="@product.Id" method="post" enctype="multipart/form-data" class="upload-form" data-loading-text="Uploading…">
+                <label class="dropzone small">
+                    <input type="file" name="photos" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" multiple required data-photo-input
+                           data-max-files="@(e_commerce.Services.ProductImageService.MaxImagesPerProduct - product.Images.Count)" />
+                    <span class="dropzone-text"><strong>Add photos</strong> (JPG, PNG or WebP, 5 MB each)</span>
+                </label>
+                <p class="field-help"><span data-photo-note></span></p>
+                <p class="alert alert-error" data-photo-error hidden></p>
+                <div class="photo-preview" data-photo-preview></div>
+                <button type="submit" class="btn btn-primary btn-sm">Upload</button>
+            </form>
+        }
+    </section>
+
+    @* ======================= Visibility and delete ======================= *@
+    @if (Model.CanEdit || Model.CanDelete)
+    {
+        <section class="panel danger-zone">
+            <h2 class="panel-title">Visibility and deletion</h2>
+            <div class="danger-row">
+                @if (Model.CanEdit)
+                {
+                    <form asp-area="Manage" asp-action="SetVisible" asp-route-id="@product.Id" asp-route-visible="@(!product.IsActive)" method="post" class="inline-form">
+                        <button type="submit" class="btn btn-outline">@(product.IsActive ? "Hide from the shop" : "Show in the shop")</button>
+                    </form>
+                }
+                @if (Model.CanDelete)
+                {
+                    <form asp-area="Manage" asp-action="Delete" asp-route-id="@product.Id" method="post" class="inline-form"
+                          data-confirm="Delete &quot;@product.Name&quot; and its photos for good? This is refused if it was ever ordered (hide it instead).">
+                        <button type="submit" class="btn btn-danger">Delete product</button>
+                    </form>
+                }
+            </div>
+            <p class="muted small">A product that was ordered cannot be deleted, because orders keep a link to it. Hide it instead.</p>
+        </section>
+    }
+}
+
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

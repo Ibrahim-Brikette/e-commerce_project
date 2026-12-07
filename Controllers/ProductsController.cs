@@ -50,6 +50,16 @@ public class ProductsController : ControllerBase
     public Task<ProductFilterOptionsDto> FilterOptions() => _catalog.GetFilterOptionsAsync();
 
     /// <summary>
+    /// GET /api/products/facets?&lt;same filters as GET /api/products&gt;: the filter panel for THIS search.
+    /// Each option's count = products you would get by adding it, with all the other filters kept.
+    /// Also tells how many results are clothes / perfumes, so a client can show only the useful sections.
+    /// Active products only. Same filter-panel data the /shop page uses.
+    /// </summary>
+    [HttpGet("facets")]
+    [AllowAnonymous]
+    public Task<ShopFacetsDto> Facets([FromQuery] ProductSearchQuery query) => _catalog.GetFacetsAsync(query);
+
+    /// <summary>
     /// GET /api/products/{id}: full product page data: description, brand, category, all images in order,
     /// variants with their stock, clothing or fragrance details, units sold.
     /// 404 when the product does not exist or is inactive (unless you have Products.ViewInactive).
