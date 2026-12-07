@@ -1,0 +1,106 @@
+﻿@model ProfilePageViewModel
+@{
+    ViewData["Title"] = "Profile & password";
+    ViewData["AccountTab"] = "profile";
+    var countryOptions = Countries.All.Select(c => new SelectListItem(c.Label, c.Code, c.Code == Model.Profile.PhoneCountry));
+}
+
+<div class="container account-page">
+    <partial name="_AccountNav" />
+
+    <section class="account-main">
+        <header class="account-head">
+            <h1>Profile &amp; password</h1>
+        </header>
+
+        <section class="panel">
+            <h2 class="panel-title">Your details</h2>
+            <dl class="readonly-facts">
+                <dt>Email</dt>
+                <dd>@Model.Email @if (Model.EmailConfirmed) { <span class="status status-ok">Verified</span> } else { <span class="status status-wait">Not verified</span> }</dd>
+                <dt>Username</dt>
+                <dd>@Model.UserName</dd>
+            </dl>
+            <p class="muted small">Your email is your login and cannot be changed here.</p>
+
+            <form method="post" action="/account/profile" class="form" data-loading-text="Saving…" novalidate>
+            @Html.AntiForgeryToken()
+                <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+                <span asp-validation-for="Profile" class="field-error"></span>
+                <div class="field-row">
+                    <div class="field">
+                        <label asp-for="Profile.FirstName"></label>
+                        <input asp-for="Profile.FirstName" type="text" autocomplete="given-name" maxlength="50" />
+                        <span asp-validation-for="Profile.FirstName" class="field-error"></span>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Profile.LastName"></label>
+                        <input asp-for="Profile.LastName" type="text" autocomplete="family-name" maxlength="50" />
+                        <span asp-validation-for="Profile.LastName" class="field-error"></span>
+                    </div>
+                </div>
+                <div class="field">
+                    <label asp-for="Profile.PhoneNumber"></label>
+                    <div class="phone-group">
+                        <select asp-for="Profile.PhoneCountry" asp-items="countryOptions" autocomplete="country" aria-label="Country code"></select>
+                        <input asp-for="Profile.PhoneNumber" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="20 123 456" maxlength="20" />
+                    </div>
+                    <span asp-validation-for="Profile.PhoneCountry" class="field-error"></span>
+                    <span asp-validation-for="Profile.PhoneNumber" class="field-error"></span>
+                    <span class="field-help">The courier calls this number for deliveries.</span>
+                </div>
+                <div><button type="submit" class="btn btn-primary">Save</button></div>
+            </form>
+        </section>
+
+        <section class="panel">
+            <h2 class="panel-title">Change password</h2>
+            <form method="post" action="/account/password" class="form" data-loading-text="Changing…" novalidate>
+            @Html.AntiForgeryToken()
+                <div class="field">
+                    <label asp-for="Password.CurrentPassword"></label>
+                    <div class="password-wrap">
+                        <input asp-for="Password.CurrentPassword" autocomplete="current-password" maxlength="100" />
+                        <button type="button" class="toggle-password" data-toggle-password aria-label="Show password">Show</button>
+                    </div>
+                    <span asp-validation-for="Password.CurrentPassword" class="field-error"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Password.NewPassword"></label>
+                    <div class="password-wrap">
+                        <input asp-for="Password.NewPassword" autocomplete="new-password" maxlength="100" data-password-rules="#profile-rules" />
+                        <button type="button" class="toggle-password" data-toggle-password aria-label="Show password">Show</button>
+                    </div>
+                    <ul class="password-rules" id="profile-rules" aria-live="polite">
+                        <li data-rule="length">8+ characters</li>
+                        <li data-rule="upper">Upper-case letter</li>
+                        <li data-rule="lower">Lower-case letter</li>
+                        <li data-rule="digit">Number</li>
+                        <li data-rule="symbol">Symbol</li>
+                    </ul>
+                    <span asp-validation-for="Password.NewPassword" class="field-error"></span>
+                </div>
+                <div class="field">
+                    <label asp-for="Password.ConfirmPassword"></label>
+                    <input asp-for="Password.ConfirmPassword" autocomplete="new-password" maxlength="100" />
+                    <span asp-validation-for="Password.ConfirmPassword" class="field-error"></span>
+                </div>
+                <p class="muted small">After the change you are logged out everywhere and log in again with the new password.</p>
+                <div><button type="submit" class="btn btn-primary">Change password</button></div>
+            </form>
+        </section>
+
+        <section class="panel">
+            <h2 class="panel-title">Sessions</h2>
+            <p class="muted">Lost a phone or used a shared computer? End every session, on all devices.</p>
+            <form method="post" action="/account/logout-all" data-confirm="Log out on every device, this one too?">
+            @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-outline">Log out everywhere</button>
+            </form>
+        </section>
+    </section>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

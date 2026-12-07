@@ -1,966 +1,197 @@
-# e-commerce_project
-# GitHub Collaboration Guide
-## Working Together on a Project with Git and GitHub
+# Maison: e-commerce (ASP.NET Core 10 + PostgreSQL)
 
-**Purpose:** This guide defines a shared Git workflow for two developers collaborating on the same project.
+An online shop for clothing and fragrances:
+- **Shop:** browse, filter, cart without an account, wishlist.
+- **Checkout:** cash on delivery or card with Stripe.
+- **My account:** orders, addresses, profile.
+- **/Manage:** dashboard, products, orders, **reports** (revenue, charts, CSV export), users, roles and permissions.
+- **REST API:** `/api/...` for Bruno, Postman or a mobile app. It uses the same services as the pages.
 
-Both developers should follow these conventions to avoid losing work, overwriting each other's changes, and creating unnecessary merge conflicts.
+> Working with Git as a team? See **[GIT-GUIDE.md](GIT-GUIDE.md)**.
 
 ---
 
-# 1. Understanding the Git Workflow
+## 1. What you need
 
-Before starting, understand the role of each branch:
-
-| Branch | Purpose |
+| Tool | Why |
 |---|---|
-| `main` | Stable and tested version of the project |
-| `develop` | Integration branch for completed features (optional) |
-| `feature/...` | New features |
-| `bugfix/...` | Bug fixes |
-| `hotfix/...` | Urgent fixes |
-
-**Golden rule: Never work directly on `main`.**
-
-Each developer creates their own branch, works independently, and submits their changes through a Pull Request (PR).
-
-### Recommended workflow
-
-```text
-                 main
-                   |
-                   |
-                develop
-                   |
-          +--------+--------+
-          |                 |
-     feature/login     feature/product
-          |                 |
-      Developer 1       Developer 2
-          |                 |
-        Commit            Commit
-          |                 |
-         Push              Push
-          |                 |
-          +--------+--------+
-                   |
-              Pull Requests
-                   |
-             Code Review
-                   |
-                 Merge
-                   |
-                develop
-                   |
-             Tested Version
-                   |
-                  main
-```
-
-For a small project, you can simplify this by creating feature branches directly from `main`.
+| **.NET 10 SDK** | build and run (`dotnet --version` should show 10.x) |
+| **PostgreSQL** (14 or newer) and pgAdmin (optional) | the database |
+| **EF Core tools** | create the tables: `dotnet tool install --global dotnet-ef` |
+| A **Gmail account with 2-step verification** | to send the verification and password emails |
+| A **Stripe account** (test mode, free) + the **Stripe CLI** | only for card payments; cash works without it |
 
 ---
 
-# 2. Initial Repository Setup
+## 2. Secrets: never in `appsettings.json`
 
-There are two possible situations.
+Passwords and keys go in **user-secrets**. They are stored on your PC only (`%APPDATA%\Microsoft\UserSecrets\fd7c62aa-...\secrets.json`), never in the project or in Git. The project already has a `UserSecretsId`.
 
-## Case A: The repository already exists on GitHub
+Open a terminal **in the project folder** (where `e-commerce.csproj` is) and run, replacing every `<...>`:
 
-Each developer clones the repository:
+```powershell
+# Database
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=<database name>;Username=<postgres user>;Password=<postgres password>"
 
-```bash
-git clone https://github.com/USERNAME/PROJECT_NAME.git
+# Login tokens: a long random key (at least 64 characters), see below how to make one
+dotnet user-secrets set "JwtSettings:SecretKey" "<random key>"
+
+# Emails (Gmail): the "app password" is 16 letters, made in Google Account > Security > 2-Step Verification > App passwords
+dotnet user-secrets set "EmailSettings:SenderEmail" "<gmail address>"
+dotnet user-secrets set "EmailSettings:Username"    "<gmail address>"
+dotnet user-secrets set "EmailSettings:Password"    "<gmail app password>"
+
+# The first admin account, created automatically at startup
+dotnet user-secrets set "SeedAdmin:Email"    "<admin email>"
+dotnet user-secrets set "SeedAdmin:Password" "<admin password: 8+ chars, upper, lower, digit, symbol>"
+
+# Stripe (only for card payments). Test keys start with sk_test_
+dotnet user-secrets set "Stripe:SecretKey"     "<sk_test_...>"
+dotnet user-secrets set "Stripe:WebhookSecret" "<whsec_... printed by 'stripe listen', see section 5>"
 ```
 
-Navigate into the project:
+A random JWT key:
+- PowerShell 7: `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))`
+- Git Bash: `openssl rand -base64 64`
 
-```bash
-cd PROJECT_NAME
-```
+Useful commands:
+- `dotnet user-secrets list`: shows what is set. It prints the values, so don't share the output.
+- `dotnet user-secrets remove "<key>"`: removes one.
 
-Check the configured remote:
+User-secrets are used when the app runs in **Development** (Visual Studio, `dotnet run`). They **override** `appsettings.json`.
 
-```bash
-git remote -v
-```
+### Settings that are not secret (`appsettings.json`, already filled)
+| Key | Default | Meaning |
+|---|---|---|
+| `JwtSettings:Issuer` / `Audience` | `e-commerce-api` / `e-commerce-client` | token names |
+| `JwtSettings:AccessTokenExpirationMinutes` | 15 | login token life (renewed automatically) |
+| `JwtSettings:RefreshTokenExpirationDays` | 7 | how long you stay logged in |
+| `EmailSettings:SmtpHost` / `SmtpPort` | `smtp.gmail.com` / 587 | mail server |
+| `EmailSettings:SenderName` | `E-Commerce Store` | sender name in emails |
+| `EmailSettings:FrontendBaseUrl` | `https://localhost:7167` | address used in email links: **change it when the site is online** |
+| `Stripe:TndToEurRate` | 0.30 | 1 TND = 0.30 EUR for card payments (prices are TND, Stripe charges EUR) |
+| `Stripe:Currency` | `eur` | currency charged by Stripe |
+| `Stripe:SessionExpiryMinutes` | 30 | an unpaid card order is cancelled after this |
 
-Expected output:
-
-```text
-origin  https://github.com/USERNAME/PROJECT_NAME.git (fetch)
-origin  https://github.com/USERNAME/PROJECT_NAME.git (push)
-```
-
-`origin` is the default name given to the remote repository.
-
-You do not need to add it manually after cloning.
-
-## Case B: The project already exists locally
-
-If you created the project locally and want to connect it to GitHub:
-
-Initialize Git:
-
-```bash
-git init
-```
-
-Add all project files:
-
-```bash
-git add .
-```
-
-Create the initial commit:
-
-```bash
-git commit -m "Initial commit"
-```
-
-Connect your local repository to GitHub:
-
-```bash
-git remote add origin https://github.com/USERNAME/PROJECT_NAME.git
-```
-
-Rename the current branch to `main`:
-
-```bash
-git branch -M main
-```
-
-Push the initial version:
-
-```bash
-git push -u origin main
-```
-
-The `-u` option establishes the upstream tracking relationship, allowing you to use `git push` and `git pull` without specifying the remote and branch every time.
-
-**Important:** If the GitHub repository already contains commits, such as a README or license, cloning it first is generally easier than connecting two independently initialized repositories.
+Shop name, contact email (**replace the placeholder `contact@maison.tn`**) and return days are in `Infrastructure/ShopInfo.cs`.
 
 ---
 
-# 3. Creating and Managing Branches
+## 3. Create the database
 
-## 3.1 Check your current branch
-
-```bash
-git branch
-```
-
-The current branch is marked with `*`.
-
-To see all local and remote branches:
-
-```bash
-git branch -a
-```
-
-## 3.2 Create a new branch
-
-Example: Developer 1 is implementing authentication.
-
-```bash
-git switch -c feature/authentication
-```
-
-This command:
-1. Creates the branch.
-2. Switches to it.
-
-Developer 2 might create:
-
-```bash
-git switch -c feature/product-management
-```
-
-## 3.3 Switch between branches
-
-```bash
-git switch main
-```
-
-Or:
-
-```bash
-git switch feature/authentication
-```
-
-**Important:** Before switching branches, commit or safely stash your changes. Git may prevent switching if doing so would overwrite uncommitted work.
-
-## 3.4 Delete a local branch
-
-After successfully merging a feature:
-
-```bash
-git branch -d feature/authentication
-```
-
-To force-delete an unmerged local branch:
-
-```bash
-git branch -D feature/authentication
-```
-
-Use `-D` only when you are certain you no longer need its changes.
+1. In PostgreSQL, create an empty database with the name used in the connection string (pgAdmin: Databases → Create).
+2. In the project folder:
+   ```powershell
+   dotnet ef database update
+   ```
+   This creates every table from the `Migrations` folder. Run it again whenever a new migration is added.
 
 ---
 
-# 4. Working on Your Feature
+## 4. Run the app
 
-Each developer should work on their own branch.
+- **Visual Studio:** choose the **https** profile and press **Ctrl+F5** (without debugging, so it doesn't stop on errors the app already handles).
+- **Terminal:** `dotnet run --launch-profile https`
 
-### Step 1: Check your branch
+Then open **https://localhost:7167**. The http address is http://localhost:5034.
 
-```bash
-git branch
-```
+The first time, trust the local certificate: `dotnet dev-certs https --trust`.
 
-Make sure you are not working on `main`.
-
-### Step 2: Check modified files
-
-```bash
-git status
-```
-
-### Step 3: Review your changes
-
-```bash
-git diff
-```
-
-To inspect staged changes:
-
-```bash
-git diff --staged
-```
-
-### Step 4: Stage your changes
-
-Add all modified files:
-
-```bash
-git add .
-```
-
-Or add specific files:
-
-```bash
-git add src/auth/AuthService.java
-```
-
-### Step 5: Commit your changes
-
-```bash
-git commit -m "feat: implement user authentication"
-```
-
-### Step 6: Push your branch to GitHub
-
-For the first push:
-
-```bash
-git push -u origin feature/authentication
-```
-
-For subsequent pushes:
-
-```bash
-git push
-```
-
-Your branch is now available on GitHub.
+At startup the app creates the roles **Admin** and **Customer**, gives Admin every permission, and creates the admin account from `SeedAdmin`. If `SeedAdmin` is missing, a warning is logged and no admin is created.
 
 ---
 
-# 5. Git Fetch vs Git Pull
+## 5. Card payments in test mode (optional)
 
-Understanding the difference between these commands is essential when collaborating.
+1. Install the Stripe CLI, then run `stripe login` once.
+2. Each time you test, keep this running in a second terminal:
+   ```powershell
+   stripe listen --forward-to https://localhost:7167/api/payments/stripe/webhook --skip-verify
+   ```
+   The first time, copy the `whsec_...` it prints into `Stripe:WebhookSecret` (section 2).
+3. On Stripe's payment page, use a test card: `4242 4242 4242 4242`, any future date (e.g. `12/34`), any 3-digit code, any name. Leave "Save my information" unticked.
+   - `4000 0000 0000 0002`: declined.
+   - `4000 0000 0000 3220`: asks for 3D Secure. Click **Complete**.
 
-## 5.1 Git Fetch
-
-```bash
-git fetch origin
-```
-
-Fetch downloads information about the latest remote commits and updates your remote-tracking branches.
-
-**It does NOT automatically modify your current local branch.**
-
-For example:
-
-```bash
-git fetch origin
-```
-
-Then inspect the remote branches:
-
-```bash
-git branch -r
-```
-
-Compare your current branch with the remote:
-
-```bash
-git log --oneline HEAD..origin/main
-```
-
-This shows commits present on remote `main` that are not in your current branch.
-
-## 5.2 Git Pull
-
-```bash
-git pull
-```
-
-Pull is essentially:
-
-```bash
-git fetch
-git merge
-```
-
-It retrieves remote changes and integrates them into your current branch.
-
-For example, if you are on `main`:
-
-```bash
-git switch main
-git pull origin main
-```
-
-Your local `main` is now updated.
-
-## 5.3 Recommended approach
-
-Before starting a new task:
-
-```bash
-git switch main
-git pull origin main
-git switch -c feature/my-new-feature
-```
-
-This ensures your feature branch starts from the latest version of `main`.
+Without `Stripe:SecretKey`, the card option is greyed out and cash still works.
 
 ---
 
-# 6. Synchronizing Your Feature Branch
+## 6. Logging in
 
-One developer may finish and merge a feature while the other is still working.
-
-The second developer must synchronize their branch with the updated base branch.
-
-For example, you are working on:
-
-```text
-feature/product-management
-```
-
-Meanwhile, your friend has merged a feature into `main`.
-
-First, retrieve the latest remote information:
-
-```bash
-git fetch origin
-```
-
-Then, while on your feature branch:
-
-```bash
-git switch feature/product-management
-```
-
-Integrate the latest changes from `main`.
-
-### Option A: Merge
-
-```bash
-git merge origin/main
-```
-
-This integrates the latest `main` changes into your feature branch.
-
-Advantages:
-- Preserves the complete branch history.
-- Does not rewrite existing commits.
-- Safe for shared branches.
-
-### Option B: Rebase
-
-```bash
-git rebase origin/main
-```
-
-This replays your feature commits on top of the latest `main`.
-
-Advantages:
-- Creates a cleaner, more linear history.
-- Avoids unnecessary merge commits.
-
-**Important:** Never rebase a branch that other developers are actively using unless everyone coordinates. Rebasing rewrites commit history.
-
-For beginners, I recommend using `merge` until both developers understand rebasing.
-
----
-
-# 7. Handling Merge Conflicts
-
-A merge conflict occurs when Git cannot automatically combine changes.
-
-For example:
-
-Developer 1 modifies:
-
-```java
-public String getUsername() {
-    return "John";
-}
-```
-
-Developer 2 modifies the same lines:
-
-```java
-public String getUsername() {
-    return "Alex";
-}
-```
-
-Git cannot determine which implementation should be kept.
-
-## 7.1 Recognizing a conflict
-
-After running:
-
-```bash
-git pull origin main
-```
-
-You might receive:
-
-```text
-CONFLICT (content): Merge conflict in UserService.java
-Automatic merge failed; fix conflicts and then commit the result.
-```
-
-Check the conflicting files:
-
-```bash
-git status
-```
-
-## 7.2 Understanding conflict markers
-
-Open the conflicting file.
-
-You may see:
-
-```java
-<<<<<<< HEAD
-public String getUsername() {
-    return "John";
-}
-=======
-public String getUsername() {
-    return "Alex";
-}
->>>>>>> origin/main
-```
-
-Explanation:
-
-- `<<<<<<< HEAD`: Beginning of your current version.
-- `=======`: Separator between the two versions.
-- `>>>>>>> origin/main`: End of the incoming version.
-
-## 7.3 Resolving the conflict
-
-There are three possibilities:
-
-**Option 1: Keep your version**
-
-```java
-public String getUsername() {
-    return "John";
-}
-```
-
-**Option 2: Keep the incoming version**
-
-```java
-public String getUsername() {
-    return "Alex";
-}
-```
-
-**Option 3: Combine both changes**
-
-```java
-public String getUsername() {
-    return "John and Alex";
-}
-```
-
-The correct choice depends on the application's requirements.
-
-Do not simply choose one version without understanding the other developer's changes.
-
-## 7.4 Complete the resolution
-
-After editing the file and removing all conflict markers:
-
-Stage the resolved file:
-
-```bash
-git add UserService.java
-```
-
-If you were performing a merge:
-
-```bash
-git commit
-```
-
-If you were performing a rebase:
-
-```bash
-git rebase --continue
-```
-
-Run your tests and inspect the resulting changes.
-
-Finally, push your branch:
-
-```bash
-git push
-```
-
-## 7.5 Aborting a conflict resolution
-
-If you realize that you made a mistake or want to restart:
-
-For a merge:
-
-```bash
-git merge --abort
-```
-
-For a rebase:
-
-```bash
-git rebase --abort
-```
-
-These commands return you to the state before the operation started.
-
-**Important:** If the conflict involves application logic, database migrations, security rules, or API contracts, discuss the correct resolution with your teammate instead of making assumptions.
-
----
-
-# 8. Pull Requests (PRs)
-
-A Pull Request is a request to integrate your branch into another branch.
-
-It allows your teammate to review your work before merging.
-
-## Recommended process
-
-1. Push your feature branch to GitHub.
-2. Open the repository on GitHub.
-3. Click `Compare & pull request`.
-4. Select the correct base branch (`main` or `develop`).
-5. Write a descriptive title and explanation.
-6. Request your teammate's review.
-7. Wait for approval.
-8. Resolve review comments.
-9. Run or verify the required tests.
-10. Merge the PR.
-
-### Example PR description
-
-```markdown
-## Feature: User Authentication
-
-### Changes
-- Added user login.
-- Implemented password validation.
-- Added JWT authentication.
-- Updated authentication endpoints.
-
-### Testing
-- Tested successful login.
-- Tested invalid credentials.
-- Tested expired tokens.
-
-### Notes
-No database migration required.
-```
-
-### Recommended merge strategy
-
-For a small team, choose **Squash and merge** when you want to combine multiple feature commits into one clean commit.
-
-Use regular merge commits when preserving the complete feature branch history is important.
-
----
-
-# 9. Commit Message Conventions
-
-Use clear and meaningful commit messages.
-
-Recommended format:
-
-```text
-type: short description
-```
-
-Common types:
-
-| Type | Purpose |
+### As the admin
+| | |
 |---|---|
-| `feat` | New feature |
-| `fix` | Bug fix |
-| `docs` | Documentation |
-| `style` | Formatting changes |
-| `refactor` | Code restructuring |
-| `test` | Adding or modifying tests |
-| `chore` | Maintenance tasks |
+| Address | https://localhost:7167/Account/Login |
+| Email | `__________________` (your `SeedAdmin:Email`) |
+| Password | `__________________` (your `SeedAdmin:Password`) |
 
-Examples:
+After logging in, the header shows **Manage**, which opens **/Manage**:
+- Dashboard
+- Orders
+- Reports
+- Products, Categories, Brands
+- Users
+- Roles
 
-```bash
-git commit -m "feat: add user registration"
-git commit -m "fix: prevent duplicate email registration"
-git commit -m "docs: update installation instructions"
-git commit -m "refactor: simplify authentication service"
-git commit -m "test: add login service tests"
-```
+The admin can also shop like anyone else.
 
-Avoid messages such as:
-
-```text
-update
-changes
-final version
-fix
-test
-```
-
-They do not explain what changed.
-
----
-
-# 10. Best Practices for Two Developers
-
-## 10.1 Never work directly on main
-
-Always create a feature or bugfix branch.
-
-## 10.2 Pull before starting work
-
-```bash
-git switch main
-git pull origin main
-```
-
-Then create your branch.
-
-## 10.3 Communicate about shared files
-
-Before modifying important shared files, communicate with your teammate.
-
-Examples:
-- `pom.xml` or `build.gradle`
-- `package.json`
-- Database configuration
-- Security configuration
-- Shared models and interfaces
-- Application configuration
-
-## 10.4 Avoid working on the same files simultaneously
-
-Divide responsibilities when possible.
-
-Example:
-
-| Developer 1 | Developer 2 |
+### As a normal user (customer)
+| | |
 |---|---|
-| Authentication | Product management |
-| Login API | Product API |
-| Auth frontend | Product frontend |
-| Auth tests | Product tests |
+| Address | https://localhost:7167/Account/Login |
+| Email | `__________________` |
+| Password | `__________________` |
 
-This reduces the probability of merge conflicts.
+Two ways to get a customer account:
+1. **Sign up** at `/Account/Register`, open the verification email and click its link, then log in. You can't log in before verifying. The login page offers to resend the link.
+2. **Admin creates it:** /Manage/Users → **+ New account**, role **Customer**. It is verified at once, with no email.
 
-## 10.5 Commit frequently
+Every new account gets the **Customer** role. It has no permissions, because shopping only needs to be logged in.
 
-Do not wait until the entire feature is finished.
-
-Make small commits representing logical changes.
-
-## 10.6 Never push unfinished work to main
-
-Use feature branches and Pull Requests.
-
-## 10.7 Always test before pushing
-
-At minimum:
-- Compile the application.
-- Run relevant unit tests.
-- Verify that existing functionality still works.
-- Check that no unnecessary files were added.
-
-## 10.8 Do not commit sensitive information
-
-Never push:
-- Passwords.
-- API keys.
-- Database credentials.
-- Private keys.
-- JWT secrets.
-- Environment files containing secrets.
-
-Use environment variables and local configuration files.
-
-If a secret is accidentally pushed, removing it from the latest commit is not enough. Rotate or revoke the exposed secret immediately.
-
-## 10.9 Use a .gitignore file
-
-Example for a Java / Spring Boot and Angular project:
-
-```gitignore
-# Java
-*.class
-*.jar
-*.war
-target/
-build/
-
-# IntelliJ
-.idea/
-*.iml
-
-# Eclipse
-.project
-.classpath
-.settings/
-
-# Node / Angular
-node_modules/
-dist/
-.angular/
-
-# Environment variables and secrets
-.env
-.env.*
-!.env.example
-application-local.properties
-
-# Logs
-*.log
-
-# Operating system
-.DS_Store
-Thumbs.db
-
-# Temporary files
-*.tmp
-*.swp
-```
-
-Adapt this file to your project. Do not ignore files that the application needs to build or run.
-
-## 10.10 Keep the README updated
-
-Document:
-- Project description.
-- Technologies used.
-- Installation instructions.
-- How to run the application.
-- Database configuration.
-- How to run tests.
-- Developer setup requirements.
-
-## 10.11 Agree on coding conventions
-
-Both developers should agree on:
-- Naming conventions.
-- Folder structure.
-- Formatting.
-- API response structure.
-- Exception handling.
-- Database naming.
-- Branch naming.
-- Commit messages.
-
-## 10.12 Do not use force push casually
-
-Avoid:
-
-```bash
-git push --force
-```
-
-It can overwrite remote commits and destroy another developer's work.
-
-If you must update a branch after a rebase, and you own that branch, use:
-
-```bash
-git push --force-with-lease
-```
-
-This is safer because it checks whether the remote branch has changed unexpectedly. Coordinate with your teammate first.
+### A staff member (e.g. stock keeper)
+1. /Manage/Roles → create a role and tick its permissions.
+2. /Manage/Users → open the person → **Give role**.
+3. They log in again. Changes reach someone already logged in within 15 minutes.
 
 ---
 
-# 11. Useful Git Commands Cheat Sheet
+## 7. Where things are
 
-| Command | Description |
+| Who | Pages |
 |---|---|
-| `git status` | Check working tree status |
-| `git branch` | List local branches |
-| `git branch -a` | List all branches |
-| `git switch main` | Switch to main |
-| `git switch -c feature/name` | Create and switch branch |
-| `git add .` | Stage changes |
-| `git add file` | Stage a specific file |
-| `git commit -m "message"` | Create a commit |
-| `git push` | Push current branch |
-| `git push -u origin branch` | Push and configure upstream |
-| `git fetch origin` | Retrieve remote updates |
-| `git pull` | Fetch and integrate changes |
-| `git merge branch` | Merge another branch |
-| `git rebase branch` | Replay commits on another base |
-| `git log --oneline` | View commit history |
-| `git diff` | Inspect unstaged changes |
-| `git stash` | Temporarily save uncommitted changes |
-| `git stash pop` | Restore stashed changes |
-| `git remote -v` | List remote repositories |
-| `git remote add origin URL` | Add a remote |
-| `git remote remove origin` | Remove a remote |
-| `git branch -d branch` | Delete a merged local branch |
-| `git restore file` | Discard unstaged changes to a file |
-| `git reset` | Unstage changes (without discarding them by default) |
+| Everyone | `/` home, `/shop` (filters), `/product/{id}`, `/cart`, `/help`, `/terms`, `/privacy` |
+| Logged in | `/checkout`, `/account/orders`, `/account/addresses`, `/account/profile`, `/account/wishlist` |
+| Staff (permissions) | `/Manage` and its pages (`/Manage/Reports` needs "See reports") |
+| API | `/api/...`: see the API guide |
+
+Detailed guides (in the `dotnet` notes folder):
+- `api-usage-guide.md`
+- `shop-usage-guide.md`
+- `customer-checkout-and-account-guide.md`
+- `manage-pages-guide.md`
+- `reports-guide.md`
+- `phase-*.md`: what each step changed
+
+Code layout:
+- `Controllers/`: pages (Shop, Basket, Checkout, MyAccount, Account…) and API (`[Route("api/...")]`)
+- `Areas/Manage/`: staff pages
+- `Services/`: all the business rules, shared by pages and API
+- `Models/`: entities, DTOs, view models
+- `Views/`, `wwwroot/` (css, js; `lib/chartjs/` is Chart.js for the reports; `uploads/` holds the product photos, not in Git: **back it up**)
 
 ---
 
-# 12. Recommended Daily Workflow
+## 8. Common problems
 
-Both developers should follow this process every working session.
-
-### When starting work
-
-```bash
-# 1. Get the latest repository information
-git fetch origin
-
-# 2. Update main
-git switch main
-git pull origin main
-
-# 3. Switch to your feature branch
-git switch feature/my-feature
-
-# 4. Synchronize your feature branch
-git merge origin/main
-```
-
-### While working
-
-```bash
-# 5. Check modifications
-git status
-
-# 6. Stage changes
-git add .
-
-# 7. Commit changes
-git commit -m "feat: implement my feature"
-
-# 8. Push changes
-git push
-```
-
-### When your feature is finished
-
-1. Push the latest changes.
-2. Open a Pull Request on GitHub.
-3. Ask your teammate to review the code.
-4. Resolve any comments or conflicts.
-5. Merge the PR after approval and successful tests.
-6. Delete the merged feature branch.
-
----
-
-# 13. What to Do When Something Goes Wrong
-
-| Situation | Recommended action |
+| You see | Fix |
 |---|---|
-| Forgot which branch you are on | `git branch` |
-| Remote branch not visible | `git fetch origin` |
-| Push rejected because remote has new commits | Fetch, integrate the remote changes, then push |
-| Accidentally modified main | Save your work, create a feature branch, and restore main carefully |
-| Merge conflict | Resolve the conflicting files, test, stage and complete the merge |
-| Need to temporarily save changes | `git stash` |
-| Accidentally staged a file | `git restore --staged file` |
-| Want to inspect previous commits | `git log --oneline` |
-| Need to undo an already shared commit | `git revert COMMIT_HASH` |
-| Want to cancel an unfinished merge | `git merge --abort` |
-| Want to cancel an unfinished rebase | `git rebase --abort` |
-
-**Important:** Prefer `git revert` for undoing commits that have already been pushed and shared. Avoid resetting shared branch history.
-
----
-
-# 14. Team Agreement: Rules Both Developers Must Follow
-
-Before starting the project, both developers should agree on the following:
-
-- [ ] `main` is protected and contains stable code.
-- [ ] Each developer works on their own feature branch.
-- [ ] No direct pushes to `main`.
-- [ ] Every feature is integrated through a Pull Request.
-- [ ] Both developers review important changes.
-- [ ] Both developers pull the latest changes before starting new work.
-- [ ] Commit messages follow the agreed convention.
-- [ ] No secrets or credentials are committed.
-- [ ] `.gitignore` is configured.
-- [ ] Important shared files are discussed before modification.
-- [ ] The application is tested before merging.
-- [ ] Database migrations are coordinated.
-- [ ] The README is kept up to date.
-
----
-
-# 15. Final Recommended Branch Structure
-
-For your two-developer project, I recommend starting with this simple structure:
-
-```text
-main
-│
-├── feature/authentication
-│
-├── feature/user-management
-│
-├── feature/database-design
-│
-├── feature/product-management
-│
-├── bugfix/login-validation
-│
-└── docs/project-documentation
-```
-
-You do not need to create all these branches immediately. Create them when the corresponding tasks begin.
-
-**My recommendation:** Start with `main` and feature branches. Introduce a `develop` branch only if your project becomes large enough to require a separate integration and testing stage.
-
-The most important principle is:
-
-**One task = One branch = Multiple logical commits = One Pull Request.**
-
-This keeps your GitHub repository organized, makes collaboration easier, and significantly reduces the risk of losing each other's work.
+| `42703: column ... does not exist` | A migration is missing: `dotnet ef database update` |
+| "This site can't be reached" | The app is not running, or you opened the wrong port (use 7167) |
+| No verification email | Check `EmailSettings` (Gmail app password, not your normal password); the error is in the app's output window |
+| Visual Studio stops on an exception that the page handles | Start with **Ctrl+F5**, or reset Debug → Windows → Exception Settings |
+| "Too many requests" on login or register | Limited to 10 tries per minute per address; wait a minute |
+| Card option greyed out | `Stripe:SecretKey` is not set |
+| Card order stays "Not paid" | `stripe listen` is not running; the confirmation page still checks with Stripe, and a background check runs every 5 minutes |
+| No "Manage" link | The account has no staff permission, or log out and in again after a role change |
+| Prices like `49,90` refused | Type decimals with a dot: `49.90` |

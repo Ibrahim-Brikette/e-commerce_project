@@ -42,6 +42,15 @@
         jQuery.validator.unobtrusive.adapters.addBool("mustbetrue");
     }
 
+    // 3b. Ask before an action that cannot be undone: <form data-confirm="Cancel this order?">
+    //     (registered before the loading state below, so a "No" leaves the button as it was)
+    document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+        form.addEventListener("submit", function (event) {
+            var message = form.getAttribute("data-confirm");
+            if (message && !window.confirm(message)) event.preventDefault();
+        });
+    });
+
     // 4. Loading state: when a valid form is sent, disable its button so it is not clicked twice
     document.querySelectorAll("form[data-loading-text]").forEach(function (form) {
         form.addEventListener("submit", function (event) {

@@ -19,6 +19,9 @@ public interface IPaymentService
     // Gives the Stripe payment page of one of my card orders (reuses the open one, or opens a new one)
     Task<CheckoutSessionDto> StartCheckoutAsync(Guid orderId, Guid userId);
 
+    // What these TND lines will cost when paid by card (EUR at Stripe:TndToEurRate), for the checkout page
+    ChargeQuoteDto QuoteCharge(IEnumerable<(decimal UnitPrice, int Quantity)> lines);
+
     // A message sent by Stripe to POST /api/payments/stripe/webhook. Throws ArgumentException if the signature is wrong.
     Task HandleWebhookAsync(string json, string? signatureHeader);
 
@@ -44,18 +47,31 @@ public interface IPaymentService
 public class PaymentService : IPaymentService
 {
     private const string OrderIdKey = "orderId";
+    private const string RateKey = "tndToEurRate";       // the rate used for this payment page
+    private const string AmountKey = "amountCents";      // what the page charges, in cents
 
     private readonly AppDbContext _db;
     private readonly IStripeGateway _stripe;
     private readonly StripeSettings _settings;
     private readonly ILogger<PaymentService> _logger;
 
-    public PaymentService(AppDbContext db, IStripeGateway stripe, IOptions<StripeSettings> settings, ILogger<PaymentService> logger)
+    private readonly IHttpContextAccessor _http;
+
+    public PaymentService(AppDbContext db, IStripeGateway stripe, IOptions<StripeSettings> settings, ILogger<PaymentService> logger,
+        IHttpContextAccessor http)
     {
         _db = db;
         _stripe = stripe;
         _settings = settings.Value;
         _logger = logger;
+        _http = http;
+    }
+
+    public ChargeQuoteDto QuoteCharge(IEnumerable<(decimal UnitPrice, int Quantity)> lines)
+    {
+        var rate = Rate();
+        var cents = lines.Sum(l => UnitCents(l.UnitPrice, rate) * l.Quantity);
+        return new ChargeQuoteDto(cents / 100m, _settings.Currency.ToUpperInvariant(), rate);
     }
 
     public bool CardPaymentsAvailable => _stripe.IsConfigured;
@@ -95,15 +111,24 @@ public class PaymentService : IPaymentService
         }
 
         var minutes = Math.Clamp(_settings.SessionExpiryMinutes, 31, 24 * 60); // Stripe needs at least 30 minutes
+        // Prices are in TND; Stripe charges EUR. Each unit price is converted, then rounded to the cent.
+        var rate = Rate();
+        var amountCents = ExpectedCents(order, rate);
+        var metadata = new Dictionary<string, string>
+        {
+            [OrderIdKey] = order.Id.ToString(),
+            [RateKey] = rate.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            [AmountKey] = amountCents.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
         var options = new SessionCreateOptions
         {
             Mode = "payment",
             ClientReferenceId = order.Id.ToString(),
             CustomerEmail = order.User?.Email,
             ExpiresAt = DateTime.UtcNow.AddMinutes(minutes),
-            SuccessUrl = _settings.SuccessUrl.Replace("{ORDER_ID}", order.Id.ToString()),
-            CancelUrl = _settings.CancelUrl.Replace("{ORDER_ID}", order.Id.ToString()),
-            Metadata = new Dictionary<string, string> { [OrderIdKey] = order.Id.ToString() },
+            SuccessUrl = Absolute(_settings.SuccessUrl.Replace("{ORDER_ID}", order.Id.ToString())),
+            CancelUrl = Absolute(_settings.CancelUrl.Replace("{ORDER_ID}", order.Id.ToString())),
+            Metadata = metadata,
             PaymentIntentData = new SessionPaymentIntentDataOptions
             {
                 Description = $"Order {order.Id}",
@@ -116,10 +141,11 @@ public class PaymentService : IPaymentService
                 PriceData = new SessionLineItemPriceDataOptions
                 {
                     Currency = _settings.Currency,
-                    UnitAmount = ToCents(i.UnitPrice),
+                    UnitAmount = UnitCents(i.UnitPrice, rate),
                     ProductData = new SessionLineItemPriceDataProductDataOptions
                     {
-                        Name = $"{i.ProductName} ({i.VariantLabel})"
+                        Name = $"{i.ProductName} ({i.VariantLabel})",
+                        Description = $"{i.UnitPrice.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)} TND"
                     }
                 }
             }).ToList()
@@ -130,7 +156,7 @@ public class PaymentService : IPaymentService
         await _db.SaveChangesAsync();
 
         _logger.LogInformation("Stripe payment page {SessionId} opened for order {OrderId}", session.Id, order.Id);
-        return new CheckoutSessionDto(order.Id, session.Url, session.ExpiresAt);
+        return new CheckoutSessionDto(order.Id, session.Url, session.ExpiresAt, amountCents / 100m, _settings.Currency);
     }
 
     public async Task HandleWebhookAsync(string json, string? signatureHeader)
@@ -278,7 +304,7 @@ public class PaymentService : IPaymentService
         if (session.Status != "complete")
             return false; // still open: nothing to do
 
-        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
+        var order = await _db.Orders.Include(o => o.OrderItems).FirstOrDefaultAsync(o => o.Id == orderId);
         if (order is null)
         {
             _logger.LogError("Stripe session {SessionId} was paid for unknown order {OrderId}", session.Id, orderId);
@@ -303,12 +329,15 @@ public class PaymentService : IPaymentService
             return false; // already recorded
         }
 
-        // The amount Stripe charged must be the order total, in the shop's currency
-        if (session.AmountTotal != ToCents(order.TotalAmount)
+        // The amount Stripe charged must be the order total converted with the rate of THAT payment page
+        // (saved on the page when it was opened), in the charge currency
+        var rate = RateOf(session);
+        var expected = ExpectedCents(order, rate);
+        if (session.AmountTotal != expected
             || !string.Equals(session.Currency, _settings.Currency, StringComparison.OrdinalIgnoreCase))
         {
-            _logger.LogError("Order {OrderId}: Stripe charged {Amount} {Currency} but the order total is {Total}. Not marked as paid.",
-                order.Id, session.AmountTotal, session.Currency, order.TotalAmount);
+            _logger.LogError("Order {OrderId}: Stripe charged {Amount} {Currency} but {Expected} was expected ({Total} TND at {Rate}). Not marked as paid.",
+                order.Id, session.AmountTotal, session.Currency, expected, order.TotalAmount, rate);
             return false;
         }
 
@@ -362,4 +391,33 @@ public class PaymentService : IPaymentService
 
     // Stripe counts money in the smallest unit (cents): 49.90 EUR = 4990
     private static long ToCents(decimal amount) => (long)Math.Round(amount * 100m, MidpointRounding.AwayFromZero);
+
+    // One unit, TND -> EUR cents: 49.900 TND at 0.30 = 14.97 EUR = 1497
+    private static long UnitCents(decimal unitPriceTnd, decimal rate) => ToCents(unitPriceTnd * rate);
+
+    // What Stripe must charge for the whole order: the same per-unit rounding as the payment page lines
+    private static long ExpectedCents(Order order, decimal rate) =>
+        order.OrderItems.Sum(i => UnitCents(i.UnitPrice, rate) * i.Quantity);
+
+    private decimal Rate()
+    {
+        if (_settings.TndToEurRate <= 0)
+            throw new BusinessRuleException("Card payment is not available right now (Stripe:TndToEurRate is not set).");
+        return _settings.TndToEurRate;
+    }
+
+    // The rate saved on the payment page; pages opened before the rate setting existed were charged 1:1
+    private static decimal RateOf(Session session) =>
+        session.Metadata?.GetValueOrDefault(RateKey) is { } text
+        && decimal.TryParse(text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var rate)
+        && rate > 0 ? rate : 1m;
+
+    // "/checkout/success?..." -> "https://<this site>/checkout/success?..." (full URLs are kept as they are)
+    private string Absolute(string url)
+    {
+        if (!url.StartsWith('/')) return url;
+        var request = _http.HttpContext?.Request
+            ?? throw new InvalidOperationException("Stripe:SuccessUrl / CancelUrl are paths: they need a web request to complete them.");
+        return $"{request.Scheme}://{request.Host}{request.PathBase}{url}";
+    }
 }

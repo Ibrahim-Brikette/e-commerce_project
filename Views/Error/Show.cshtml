@@ -1,0 +1,33 @@
+﻿@model int
+@{
+    var (title, text) = Model switch
+    {
+        404 => ("Page not found", "This page does not exist, or the product is no longer on sale."),
+        403 => ("Access denied", "You do not have permission to open this page."),
+        400 => ("Something is wrong with this request", "Please go back and try again."),
+        429 => ("Too many requests", "Please wait a minute and try again."),
+        >= 500 => ("Something went wrong", "An error happened on our side. Please try again in a moment."),
+        _ => ("Something went wrong", "Please go back and try again.")
+    };
+    ViewData["Title"] = title;
+}
+
+<div class="container error-page">
+    <p class="error-code">@Model</p>
+    <h1>@title</h1>
+    <p class="muted">@text</p>
+
+    @if (Model == 404)
+    {
+        <form method="get" action="/shop" class="error-search" role="search">
+            <input type="search" name="search" placeholder="Search the shop" aria-label="Search the shop" />
+            <button type="submit" class="btn btn-primary">Search</button>
+        </form>
+    }
+
+    <p class="order-links center-row">
+        <a class="btn btn-outline" href="/">Home</a>
+        <a class="btn btn-ghost" href="/shop">Shop</a>
+        <a class="btn btn-ghost" href="/help">Help</a>
+    </p>
+</div>

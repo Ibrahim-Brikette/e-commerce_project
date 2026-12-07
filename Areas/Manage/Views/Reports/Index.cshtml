@@ -1,0 +1,169 @@
+﻿@model ReportsViewModel
+@using System.Globalization
+@{
+    var s = Model.Summary;
+    var p = s.Period;
+    ViewData["Title"] = "Reports";
+    var ranges = new (string Key, string Label)[] { ("today", "Today"), ("7d", "7 days"), ("30d", "30 days"), ("12m", "12 months") };
+    var csvUrl = p.Range == "custom"
+        ? $"/Manage/Reports/Csv?range=custom&from={p.From:yyyy-MM-dd}&to={p.To:yyyy-MM-dd}"
+        : $"/Manage/Reports/Csv?range={p.Range}";
+    string Count(decimal v) => v.ToString("#,0", CultureInfo.InvariantCulture).Replace(",", " ");
+    string Period(DateOnly from, DateOnly to) => from == to ? from.ToString("d MMM yyyy") : $"{from:d MMM yyyy} – {to:d MMM yyyy}";
+
+    // ▲ 12% / ▼ 3% / new / — ; "good" is green. For a rate, the change is in points.
+    (string Text, string Css) Change(ReportFigureDto f, bool lowerIsBetter = false, bool points = false)
+    {
+        if (f.Value == 0 && f.Previous == 0) return ("—", "chg-flat");
+        if (f.Change == 0) return ("= same", "chg-flat");
+        var up = f.Change > 0;
+        var good = up != lowerIsBetter;
+        string amount = points ? $"{Math.Abs(f.Change).ToString("0.#", CultureInfo.InvariantCulture)} pts"
+            : f.ChangePercent is decimal pc ? $"{Math.Abs(pc).ToString("0.#", CultureInfo.InvariantCulture)}%"
+            : "new";
+        return ($"{(up ? "▲" : "▼")} {amount}", good ? "chg-good" : "chg-bad");
+    }
+
+    var cards = new List<(string Label, string Value, string Previous, (string Text, string Css) Change, string Help)>
+    {
+        ("Revenue received", Money.Format(s.RevenueReceived.Value), Money.Format(s.RevenueReceived.Previous), Change(s.RevenueReceived), "Cash marked paid and card payments received in the period"),
+        ("Expected revenue", Money.Format(s.ExpectedRevenue.Value), Money.Format(s.ExpectedRevenue.Previous), Change(s.ExpectedRevenue), "Orders placed in the period, not cancelled (cash not collected included)"),
+        ("Orders", Count(s.Orders.Value), Count(s.Orders.Previous), Change(s.Orders), "Placed in the period, not cancelled"),
+        ("Average order", Money.Format(s.AverageOrder.Value), Money.Format(s.AverageOrder.Previous), Change(s.AverageOrder), "Expected revenue ÷ orders"),
+        ("Items sold", Count(s.ItemsSold.Value), Count(s.ItemsSold.Previous), Change(s.ItemsSold), "Quantities of those orders"),
+        ("New customers", Count(s.NewCustomers.Value), Count(s.NewCustomers.Previous), Change(s.NewCustomers), "Placed their very first order in the period"),
+        ("Returning customers", Count(s.ReturningCustomers.Value), Count(s.ReturningCustomers.Previous), Change(s.ReturningCustomers), "Ordered in the period and had ordered before"),
+        ("Cancellation rate", s.CancellationRate.Value.ToString("0.#", CultureInfo.InvariantCulture) + " %", s.CancellationRate.Previous.ToString("0.#", CultureInfo.InvariantCulture) + " %", Change(s.CancellationRate, lowerIsBetter: true, points: true), "Cancelled ÷ all orders placed in the period"),
+        ("Refunds", Money.Format(s.Refunds.Value), Money.Format(s.Refunds.Previous), Change(s.Refunds, lowerIsBetter: true), "Orders placed in the period whose payment is Refunded"),
+    };
+
+    var json = System.Text.Json.JsonSerializer.Serialize(new
+    {
+        groupBy = p.GroupBy,
+        sales = s.Sales.Select(x => new { label = x.Label, revenue = x.Revenue, orders = x.Orders }),
+        payment = s.ByPaymentMethod.Select(x => new { label = x.Label, value = x.Value, count = x.Count }),
+        status = s.ByStatus.Select(x => new { label = x.Label, value = x.Value, count = x.Count }),
+        category = s.ByCategory.Select(x => new { label = x.Label, value = x.Value, count = x.Count }),
+        brand = s.ByBrand.Select(x => new { label = x.Label, value = x.Value, count = x.Count }),
+        city = s.ByCity.Select(x => new { label = x.Label, value = x.Value, count = x.Count })
+    });
+}
+
+<header class="manage-head">
+    <div>
+        <h1>Reports</h1>
+        <p class="muted">@p.Label · @Period(p.From, p.To) · compared with @Period(p.PreviousFrom, p.PreviousTo)</p>
+    </div>
+    <a class="btn btn-outline" href="@csvUrl" download>Download CSV</a>
+</header>
+
+<section class="panel report-period">
+    <nav class="tabs report-tabs" aria-label="Period">
+        @foreach (var r in ranges)
+        {
+            <a class="tab @(p.Range == r.Key ? "is-active" : "")" href="/Manage/Reports?range=@r.Key">@r.Label</a>
+        }
+    </nav>
+    <form method="get" action="/Manage/Reports" class="inline-add report-custom">
+        <input type="hidden" name="range" value="custom" />
+        <label for="from" class="label">From</label>
+        <input id="from" name="from" type="date" value="@(p.Range == "custom" ? p.From.ToString("yyyy-MM-dd") : Model.Query.From?.ToString("yyyy-MM-dd"))" required />
+        <label for="to" class="label">To</label>
+        <input id="to" name="to" type="date" value="@(p.Range == "custom" ? p.To.ToString("yyyy-MM-dd") : Model.Query.To?.ToString("yyyy-MM-dd"))" required />
+        <button type="submit" class="btn btn-primary btn-sm @(p.Range == "custom" ? "" : "")">Apply</button>
+    </form>
+</section>
+
+@if (Model.Error is not null)
+{
+    <div class="flash flash-error">@Model.Error Showing the last 30 days instead.</div>
+}
+
+<section class="stat-grid report-cards">
+    @foreach (var c in cards)
+    {
+        <div class="stat" title="@c.Help">
+            <span class="stat-label">@c.Label</span>
+            <span class="stat-value">@c.Value</span>
+            <span class="stat-note"><span class="chg @c.Change.Css">@c.Change.Text</span> <span class="muted">vs @c.Previous</span></span>
+        </div>
+    }
+    <div class="stat" title="Expected revenue by payment method">
+        <span class="stat-label">Cash / card</span>
+        @{
+            var cash = s.ByPaymentMethod.FirstOrDefault()?.Value ?? 0;
+            var total = s.ByPaymentMethod.Sum(x => x.Value);
+            var cashPct = total == 0 ? 0 : Math.Round(cash * 100 / total);
+        }
+        <span class="stat-value">@cashPct.ToString("0", CultureInfo.InvariantCulture)% / @((total == 0 ? 0 : 100 - cashPct).ToString("0", CultureInfo.InvariantCulture))%</span>
+        <span class="stat-note">@foreach (var m in s.ByPaymentMethod) { <span>@m.Label: @Money.Format(m.Value) (@m.Count)</span><br /> }</span>
+    </div>
+</section>
+
+<script type="application/json" id="report-data">@Html.Raw(json)</script>
+
+<section class="panel chart-panel">
+    <div class="panel-head">
+        <h2 class="panel-title">Sales over time</h2>
+        <span class="muted small">Revenue (bars) and orders (line), per @(p.GroupBy == "month" ? "month" : "day"), cancelled orders excluded</span>
+    </div>
+    <div class="chart-box chart-tall"><canvas id="chart-sales" aria-label="Sales over time" role="img"></canvas></div>
+    <details class="chart-table">
+        <summary>Show as table</summary>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>@(p.GroupBy == "month" ? "Month" : "Day")</th><th class="num">Orders</th><th class="num">Revenue</th></tr></thead>
+                <tbody>
+                    @foreach (var x in s.Sales.Where(x => x.Orders > 0))
+                    {
+                        <tr><td>@x.Label</td><td class="num">@x.Orders</td><td class="num">@Money.Format(x.Revenue)</td></tr>
+                    }
+                    @if (!s.Sales.Any(x => x.Orders > 0)) { <tr><td colspan="3" class="muted">No order in this period.</td></tr> }
+                </tbody>
+            </table>
+        </div>
+    </details>
+</section>
+
+<div class="chart-grid">
+    @foreach (var (id, title, note, rows, countLabel) in new[]
+    {
+        ("chart-status", "Orders by status", "All orders placed in the period, cancelled included", s.ByStatus, "Orders"),
+        ("chart-category", "Revenue by category", "Lines of orders not cancelled", s.ByCategory, "Items"),
+        ("chart-brand", "Revenue by brand", "Lines of orders not cancelled", s.ByBrand, "Items"),
+        ("chart-city", "Revenue by city", "Delivery city, top 10", s.ByCity, "Orders"),
+    })
+    {
+        <section class="panel chart-panel">
+            <div class="panel-head">
+                <h2 class="panel-title">@title</h2>
+                <span class="muted small">@note</span>
+            </div>
+            @if (rows.All(r => r.Count == 0))
+            {
+                <p class="muted">No data in this period.</p>
+            }
+            else
+            {
+                <div class="chart-box"><canvas id="@id" aria-label="@title" role="img"></canvas></div>
+                <details class="chart-table">
+                    <summary>Show as table</summary>
+                    <table class="table">
+                        <thead><tr><th></th><th class="num">@countLabel</th><th class="num">Revenue</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in rows)
+                            {
+                                <tr><td>@r.Label</td><td class="num">@r.Count</td><td class="num">@Money.Format(r.Value)</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </details>
+            }
+        </section>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
+    <script src="~/js/reports.js" asp-append-version="true"></script>
+}

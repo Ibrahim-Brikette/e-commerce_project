@@ -1,0 +1,47 @@
+﻿@model NewStaffViewModel
+@{
+    ViewData["Title"] = "New account";
+}
+
+<header class="manage-head">
+    <div>
+        <a class="back-link" asp-area="Manage" asp-action="Index">← Users</a>
+        <h1>New account</h1>
+        <p class="muted">For an employee or a customer you register yourself. The email counts as verified: they can log in at once.</p>
+    </div>
+</header>
+
+<section class="panel narrow">
+    <form method="post" asp-area="Manage" asp-action="Create" class="form stack" novalidate>
+        <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+        <div class="field">
+            <label asp-for="Form.FullName"></label>
+            <input asp-for="Form.FullName" type="text" maxlength="100" autocomplete="off" />
+            <span asp-validation-for="Form.FullName" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Form.Email"></label>
+            <input asp-for="Form.Email" type="email" maxlength="256" autocomplete="off" />
+            <span asp-validation-for="Form.Email" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Form.Password"></label>
+            <input asp-for="Form.Password" type="text" maxlength="100" autocomplete="new-password" />
+            <span class="field-help">@e_commerce.Models.ViewModels.Account.InputRules.PasswordHelp Give it to the person; they can change it in their profile.</span>
+            <span asp-validation-for="Form.Password" class="field-error"></span>
+        </div>
+        <div class="field">
+            <label asp-for="Form.Role"></label>
+            <select asp-for="Form.Role" asp-items="@(Model.Roles.Select(r => new SelectListItem(r, r, r == Model.Form.Role)))"></select>
+            <span asp-validation-for="Form.Role" class="field-error"></span>
+        </div>
+        <div class="form-actions">
+            <a class="btn btn-ghost" asp-area="Manage" asp-action="Index">Cancel</a>
+            <button type="submit" class="btn btn-primary">Create account</button>
+        </div>
+    </form>
+</section>
+
+@section Scripts {
+    <partial name="/Views/Shared/_ValidationScriptsPartial.cshtml" />
+}

@@ -1,0 +1,164 @@
+﻿@model CheckoutViewModel
+@{
+    ViewData["Title"] = "Checkout";
+    var form = Model.Form;
+    var countryOptions = Countries.All.OrderBy(c => c.Code == "TN" ? 0 : 1).ThenBy(c => c.Name)
+        .Select(c => new SelectListItem(c.Name, c.Name, c.Name == form.Country));
+    var newSelected = form.UsesNewAddress;
+}
+
+<div class="container checkout-page">
+    <header class="shop-head">
+        <div>
+            <h1>Checkout</h1>
+            <p class="muted">@Model.Cart.Count item@(Model.Cart.Count == 1 ? "" : "s") · free delivery</p>
+        </div>
+        <a class="small-link" href="/cart">← Back to cart</a>
+    </header>
+
+    <form method="post" action="/checkout" class="checkout-layout" data-checkout data-loading-text="Placing your order…" novalidate>
+            @Html.AntiForgeryToken()
+        <section class="checkout-main">
+            <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+
+            @* ---------------- 1. Address ---------------- *@
+            <fieldset class="panel checkout-step">
+                <legend class="panel-title"><span class="step-num">1</span> Delivery address</legend>
+
+                <div class="option-list">
+                    @foreach (var a in Model.Addresses)
+                    {
+                        <label class="option-card">
+                            <input type="radio" name="Form.AddressId" value="@a.Id" checked="@(form.AddressId == a.Id)" data-address-choice />
+                            <span class="option-body">
+                                <span class="option-title">@(string.IsNullOrWhiteSpace(a.Street) ? a.City : a.Street)
+                                    @if (a.IsDefault) { <span class="tag">Default</span> }
+                                </span>
+                                <span class="option-text">@a.PostalCode @a.City · @a.Country</span>
+                            </span>
+                        </label>
+                    }
+                    <label class="option-card">
+                        <input type="radio" name="Form.AddressId" value="@CheckoutForm.NewAddress" checked="@newSelected" data-address-choice data-new-choice />
+                        <span class="option-body">
+                            <span class="option-title">@(Model.Addresses.Count == 0 ? "Your address" : "A new address")</span>
+                            <span class="option-text">Saved to your account for next time</span>
+                        </span>
+                    </label>
+                </div>
+                <span asp-validation-for="Form.AddressId" class="field-error"></span>
+
+                <div class="new-address" data-new-address @(newSelected ? "" : "data-start-hidden")>
+                    <div class="field">
+                        <label asp-for="Form.Street"></label>
+                        <input asp-for="Form.Street" type="text" autocomplete="street-address" placeholder="12 Rue de Marseille, apt 4" maxlength="200" />
+                        <span asp-validation-for="Form.Street" class="field-error"></span>
+                    </div>
+                    <div class="field-row">
+                        <div class="field">
+                            <label asp-for="Form.City"></label>
+                            <input asp-for="Form.City" type="text" autocomplete="address-level2" placeholder="Tunis" maxlength="100" />
+                            <span asp-validation-for="Form.City" class="field-error"></span>
+                        </div>
+                        <div class="field">
+                            <label asp-for="Form.PostalCode"></label>
+                            <input asp-for="Form.PostalCode" type="text" autocomplete="postal-code" inputmode="numeric" placeholder="1000" maxlength="20" />
+                            <span asp-validation-for="Form.PostalCode" class="field-error"></span>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label asp-for="Form.Country"></label>
+                        <select asp-for="Form.Country" asp-items="countryOptions" autocomplete="country-name"></select>
+                        <span asp-validation-for="Form.Country" class="field-error"></span>
+                    </div>
+                    @if (Model.Addresses.Count > 0)
+                    {
+                        <label class="check"><input asp-for="Form.SaveAsDefault" /> <span>Use as my default address</span></label>
+                    }
+                    else
+                    {
+                        <input type="hidden" name="Form.SaveAsDefault" value="true" />
+                    }
+                </div>
+
+                <p class="contact-line muted small">
+                    @if (!string.IsNullOrWhiteSpace(Model.Phone))
+                    {
+                        <text>The courier will call you on <strong>@Model.Phone</strong>.</text>
+                    }
+                    else
+                    {
+                        <text>No phone number on your account: the courier may not be able to reach you.</text>
+                    }
+                    <a href="/account/profile">Change</a>
+                </p>
+            </fieldset>
+
+            @* ---------------- 2. Payment ---------------- *@
+            <fieldset class="panel checkout-step">
+                <legend class="panel-title"><span class="step-num">2</span> Payment</legend>
+                <div class="option-list">
+                    <label class="option-card">
+                        <input type="radio" name="Form.PaymentMethod" value="@PaymentMethod.Cash" checked="@(form.PaymentMethod == PaymentMethod.Cash)" data-pay-choice />
+                        <span class="option-body">
+                            <span class="option-title">Cash on delivery</span>
+                            <span class="option-text">Pay the courier when your order arrives.</span>
+                        </span>
+                    </label>
+                    <label class="option-card @(Model.CardAvailable ? "" : "is-disabled")">
+                        <input type="radio" name="Form.PaymentMethod" value="@PaymentMethod.Stripe" checked="@(form.PaymentMethod == PaymentMethod.Stripe && Model.CardAvailable)" disabled="@(!Model.CardAvailable)" data-pay-choice data-card-choice />
+                        <span class="option-body">
+                            <span class="option-title">Card <span class="card-brands">Visa · Mastercard</span></span>
+                            @if (Model.CardQuote is { } q)
+                            {
+                                <span class="option-text">Secure payment on Stripe's page. Charged in euros: <strong>@q.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) EUR</strong> (1 TND = @q.Rate.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) EUR).</span>
+                            }
+                            else
+                            {
+                                <span class="option-text">Not available right now.</span>
+                            }
+                        </span>
+                    </label>
+                </div>
+                <span asp-validation-for="Form.PaymentMethod" class="field-error"></span>
+            </fieldset>
+        </section>
+
+        @* ---------------- Summary ---------------- *@
+        <aside class="cart-summary checkout-summary">
+            <h2>Your order</h2>
+            <ul class="mini-lines">
+                @foreach (var line in Model.Cart.Lines.Where(l => l.Available))
+                {
+                    <li>
+                        <span class="mini-thumb"><img src="@(line.ImageUrl ?? Url.Content("~/img/placeholder.svg"))" alt="" loading="lazy" /><span class="mini-qty">@line.Quantity</span></span>
+                        <span class="mini-info">
+                            <span class="mini-name">@line.ProductName</span>
+                            @if (line.ShowVariant) { <span class="muted small">@line.VariantLabel</span> }
+                        </span>
+                        <span class="mini-price">@Money.Format(line.LineTotal)</span>
+                    </li>
+                }
+            </ul>
+            <dl>
+                <dt>Subtotal</dt><dd>@Money.Format(Model.Cart.Total)</dd>
+                <dt>Delivery</dt><dd class="free">Free</dd>
+            </dl>
+            <p class="summary-total"><span>Total</span><span>@Money.Format(Model.Cart.Total)</span></p>
+            @if (Model.CardQuote is { } quote)
+            {
+                <p class="card-charge" data-card-note @(form.PaymentMethod == PaymentMethod.Stripe ? "" : "hidden")>
+                    Charged on your card: <strong>@quote.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) EUR</strong>
+                </p>
+            }
+            <button type="submit" class="btn btn-primary btn-block" data-place-label-cash="Place order" data-place-label-card="Continue to payment">
+                @(form.PaymentMethod == PaymentMethod.Stripe && Model.CardAvailable ? "Continue to payment" : "Place order")
+            </button>
+            <p class="muted small center">By placing your order you accept our <a href="/terms">terms of sale</a>.</p>
+        </aside>
+    </form>
+</div>
+
+@section Scripts {
+    <script src="~/js/shop.js" asp-append-version="true"></script>
+}

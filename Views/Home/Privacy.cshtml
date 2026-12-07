@@ -1,9 +1,40 @@
 ﻿@{
-    ViewData["Title"] = "Privacy and terms";
+    ViewData["Title"] = "Privacy";
 }
 
-<section class="container prose">
-    <h1>@ViewData["Title"]</h1>
-    <p>This page will describe how @ShopInfo.Name uses your personal data and the terms of use of the shop.</p>
-    <p>Your password is never stored in clear text, and card payments are handled by Stripe: card numbers never reach our servers.</p>
-</section>
+<div class="container info-page">
+    <header class="info-head">
+        <h1>Privacy</h1>
+        <p class="muted">What we keep about you, why, and what you can do about it.</p>
+    </header>
+
+    <section class="prose">
+        <h2>What we keep</h2>
+        <ul>
+            <li><strong>Your account</strong>: name, email, username, phone number, and your password in a protected (hashed) form,
+                never in clear text.</li>
+            <li><strong>Your addresses</strong> and <strong>orders</strong>: what you bought, when, the delivery address and the payment status.</li>
+            <li><strong>Your cart and wishlist</strong>.</li>
+        </ul>
+        <p>We use them only to run the shop: deliver your orders, let you follow them, and answer your questions. We do not sell them.</p>
+
+        <h2>Card payments</h2>
+        <p>Card payments are handled by Stripe on its own secure page. Your card number never reaches our website;
+            we only receive whether the payment succeeded.</p>
+
+        <h2>Cookies</h2>
+        <p>The site only uses cookies it needs to work. There are no advertising or tracking cookies.</p>
+        <ul>
+            <li><strong>Login</strong> (<code>accessToken</code>, <code>refreshToken</code>): keep you logged in, for up to 7 days.</li>
+            <li><strong>Cart</strong> (<code>cart</code>): your cart before you log in, encrypted, for 30 days.</li>
+            <li><strong>Security</strong>: a cookie that protects the forms against forged requests.</li>
+        </ul>
+
+        <h2>Your rights</h2>
+        <p>You can see and change your details in <a href="/account/profile">your account</a>. To get a copy of your data or have
+            your account deleted, write to <a href="mailto:@ShopInfo.ContactEmail">@ShopInfo.ContactEmail</a>.
+            Orders may have to be kept for accounting reasons.</p>
+
+        <p class="muted small">Last updated: @DateTime.UtcNow.ToString("MMMM yyyy").</p>
+    </section>
+</div>

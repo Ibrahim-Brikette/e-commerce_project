@@ -1,0 +1,50 @@
+﻿@model OrderView
+@* One order: address, payment, lines and totals. Used by the confirmation page, My orders and /Manage/Orders. *@
+
+<div class="order-details">
+    <div class="order-facts">
+        <div>
+            <h3>Delivery address</h3>
+            <p>
+                @if (!string.IsNullOrWhiteSpace(Model.Address.Street)) { @Model.Address.Street<br /> }
+                @Model.Address.PostalCode @Model.Address.City<br />
+                @Model.Address.Country
+            </p>
+        </div>
+        <div>
+            <h3>Payment</h3>
+            <p>
+                @OrderText.Method(Model.PaymentMethod)<br />
+                <span class="status @OrderText.PaymentClass(Model.PaymentStatus)">@OrderText.Payment(Model.PaymentStatus)</span>
+                @if (Model.PaidAt is { } paid) { <span class="muted small">on @paid.ToLocalTime().ToString("d MMM yyyy, HH:mm")</span> }
+            </p>
+        </div>
+        <div>
+            <h3>Order status</h3>
+            <p><span class="status @OrderText.StatusClass(Model.Status)">@OrderText.Status(Model.Status)</span></p>
+        </div>
+    </div>
+
+    <ul class="order-lines">
+        @foreach (var line in Model.Lines)
+        {
+            var url = line.ProductId is Guid pid ? $"/product/{pid}/{Slug.For(line.ProductName)}" : null;
+            <li>
+                <span class="mini-thumb"><img src="@(line.ImageUrl ?? Url.Content("~/img/placeholder.svg"))" alt="" loading="lazy" /></span>
+                <span class="mini-info">
+                    @if (url is not null) { <a class="mini-name" href="@url">@line.ProductName</a> }
+                    else { <span class="mini-name">@line.ProductName</span> }
+                    @if (line.ShowVariant) { <span class="muted small">@line.VariantLabel</span> }
+                    <span class="muted small">@line.Quantity × @Money.Format(line.UnitPrice)</span>
+                </span>
+                <span class="mini-price">@Money.Format(line.SubTotal)</span>
+            </li>
+        }
+    </ul>
+
+    <dl class="order-totals">
+        <dt>Subtotal</dt><dd>@Money.Format(Model.Total)</dd>
+        <dt>Delivery</dt><dd class="free">Free</dd>
+        <dt class="total">Total</dt><dd class="total">@Money.Format(Model.Total)</dd>
+    </dl>
+</div>

@@ -1,0 +1,67 @@
+﻿@inject Microsoft.Extensions.Options.IOptions<e_commerce.Services.Payments.StripeSettings> Stripe
+@{
+    ViewData["Title"] = "Help";
+    var rate = Stripe.Value.TndToEurRate.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+}
+
+<div class="container info-page">
+    <header class="info-head">
+        <h1>Help</h1>
+        <p class="muted">Quick answers about ordering, delivery and payment.</p>
+    </header>
+
+    <nav class="info-toc" aria-label="On this page">
+        <a href="#order">Ordering</a><a href="#delivery">Delivery</a><a href="#payment">Payment</a>
+        <a href="#cancel">Cancelling</a><a href="#returns">Returns</a><a href="#account">Your account</a><a href="#contact">Contact</a>
+    </nav>
+
+    <section class="prose" id="order">
+        <h2>Ordering</h2>
+        <p>You can browse the shop and fill your cart without an account. To order, log in or create an account: your cart is kept.
+            At checkout, choose a delivery address and how you want to pay, then place the order.</p>
+        <p>Products are reserved for you as soon as the order is placed. You can follow every order in <a href="/account/orders">My orders</a>.</p>
+    </section>
+
+    <section class="prose" id="delivery">
+        <h2>Delivery</h2>
+        <p><strong>Delivery is free</strong>, whatever the amount. The courier calls the phone number of your account before coming,
+            so keep it up to date in <a href="/account/profile">Profile</a>.</p>
+    </section>
+
+    <section class="prose" id="payment">
+        <h2>Payment</h2>
+        <ul>
+            <li><strong>Cash on delivery</strong>: you pay the courier when the order arrives.</li>
+            <li><strong>Card</strong> (Visa, Mastercard): you pay on Stripe's secure page. Your card number never reaches our website.
+                Prices are in Tunisian dinars; card payments are charged in <strong>euros</strong> at a fixed rate
+                (currently 1 TND = @rate EUR). The exact euro amount is shown before you pay.</li>
+        </ul>
+        <p>If you leave the card page without paying, your order waits for a short while: you can pay from the order page,
+            or cancel it. After that it is cancelled automatically and the products go back on sale.</p>
+    </section>
+
+    <section class="prose" id="cancel">
+        <h2>Cancelling an order</h2>
+        <p>You can cancel an order yourself from <a href="/account/orders">My orders</a> until it is shipped.
+            An order already paid by card cannot be cancelled online: write to us and we refund it.</p>
+    </section>
+
+    <section class="prose" id="returns">
+        <h2>Returns</h2>
+        <p>You have @ShopInfo.ReturnDays days after delivery to return an unused product in its original packaging.
+            For hygiene reasons, opened fragrances cannot be returned. Write to us with your order number to arrange it.</p>
+    </section>
+
+    <section class="prose" id="account">
+        <h2>Your account</h2>
+        <p>In <a href="/account/profile">Profile &amp; password</a> you can change your name, phone number and password,
+            and log out on every device. Your addresses are in <a href="/account/addresses">Addresses</a>.
+            Forgot your password? Use <a href="/Account/ForgotPassword">Forgot password</a> on the login page.</p>
+    </section>
+
+    <section class="prose" id="contact">
+        <h2>Contact</h2>
+        <p>Write to <a href="mailto:@ShopInfo.ContactEmail">@ShopInfo.ContactEmail</a>, with your order number if you have one
+            (for example <strong>#3F9C2A1B</strong>, shown on the order).</p>
+    </section>
+</div>

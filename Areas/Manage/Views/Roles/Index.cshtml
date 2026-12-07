@@ -1,0 +1,65 @@
+﻿@model ManageRolesViewModel
+@{
+    ViewData["Title"] = "Roles";
+    var groups = PermissionText.Grouped().ToList();
+}
+
+<header class="manage-head">
+    <div>
+        <h1>Roles &amp; permissions</h1>
+        <p class="muted">A role is a set of permissions. Give roles to people on their page in <a asp-area="Manage" asp-controller="Users" asp-action="Index">Users</a>.</p>
+    </div>
+</header>
+
+<section class="panel">
+    <form method="post" asp-area="Manage" asp-action="Create" class="inline-add">
+        <label for="name" class="label">New role</label>
+        <input id="name" name="name" type="text" maxlength="30" placeholder="e.g. Stock keeper" required />
+        <button type="submit" class="btn btn-primary btn-sm">Create role</button>
+    </form>
+</section>
+
+@foreach (var role in Model.Roles)
+{
+    var isAdmin = role.Name == "Admin";
+    var builtIn = role.Name is "Admin" or "Customer";
+    var users = Model.UserCounts.GetValueOrDefault(role.Name);
+    <section class="panel role-panel" id="role-@Slug.For(role.Name)">
+        <div class="panel-head">
+            <h2 class="panel-title">@role.Name <span class="muted small">@users user@(users == 1 ? "" : "s")</span></h2>
+            @if (!builtIn)
+            {
+                <form method="post" asp-area="Manage" asp-action="Delete" data-confirm="Delete the role @role.Name?">
+                    <input type="hidden" name="role" value="@role.Name" />
+                    <button type="submit" class="btn btn-danger-ghost btn-xs">Delete role</button>
+                </form>
+            }
+        </div>
+        @if (isAdmin)
+        {
+            <p class="muted small">The Admin role always has every permission. It cannot be changed.</p>
+        }
+        <form method="post" asp-area="Manage" asp-action="Save">
+            <input type="hidden" name="role" value="@role.Name" />
+            <div class="perm-grid">
+                @foreach (var group in groups)
+                {
+                    <fieldset class="perm-group">
+                        <legend>@group.Key</legend>
+                        @foreach (var permission in group)
+                        {
+                            <label class="check" title="@PermissionText.Help(permission)">
+                                <input type="checkbox" name="permissions" value="@permission" checked="@(isAdmin || role.Permissions.Contains(permission))" disabled="@isAdmin" />
+                                <span>@PermissionText.Label(permission)<span class="perm-help">@PermissionText.Help(permission)</span></span>
+                            </label>
+                        }
+                    </fieldset>
+                }
+            </div>
+            @if (!isAdmin)
+            {
+                <div class="form-actions"><button type="submit" class="btn btn-primary btn-sm">Save @role.Name</button></div>
+            }
+        </form>
+    </section>
+}

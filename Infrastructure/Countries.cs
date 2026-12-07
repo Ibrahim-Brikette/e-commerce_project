@@ -223,4 +223,16 @@ public static class Countries
     // null when the code is not in the list (e.g. a tampered form)
     public static Country? Find(string? code) =>
         code is not null && ByCode.TryGetValue(code, out var country) ? country : null;
+
+    // "+21620123456" -> ("TN", "20123456"): the country whose dialling code is the longest match.
+    // Codes shared by several countries (+1, +7...) give the first in the list. Unknown -> Tunisia + all digits.
+    public static (string CountryCode, string National) SplitPhone(string? fullNumber)
+    {
+        var digits = new string((fullNumber ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digits.Length == 0) return (DefaultCode, string.Empty);
+        var match = All.Where(c => digits.StartsWith(c.DialCode) && digits.Length > c.DialCode.Length)
+            .OrderByDescending(c => c.DialCode.Length)
+            .FirstOrDefault();
+        return match is null ? (DefaultCode, digits) : (match.Code, digits[match.DialCode.Length..]);
+    }
 }

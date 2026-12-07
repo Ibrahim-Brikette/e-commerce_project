@@ -1,0 +1,22 @@
+﻿@* Side menu of the "My account" pages. ViewData["AccountTab"] says which entry is open. *@
+@{
+    var tab = ViewData["AccountTab"] as string;
+    var email = User.FindFirst("email")?.Value;
+    string Css(string name) => name == tab ? "account-link is-active" : "account-link";
+}
+<aside class="account-nav" aria-label="My account">
+    <p class="account-hello">
+        <span class="muted small">Signed in as</span>
+        <strong>@email</strong>
+    </p>
+    <nav>
+        <a class="@Css("orders")" href="/account/orders">My orders</a>
+        <a class="@Css("wishlist")" href="/account/wishlist">Wishlist</a>
+        <a class="@Css("addresses")" href="/account/addresses">Addresses</a>
+        <a class="@Css("profile")" href="/account/profile">Profile &amp; password</a>
+    </nav>
+    <form method="post" action="/Account/Logout" class="account-logout">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="link-btn small">Log out</button>
+    </form>
+</aside>

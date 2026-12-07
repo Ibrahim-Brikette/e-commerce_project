@@ -1,0 +1,89 @@
+﻿@model ManageUserListViewModel
+@{
+    ViewData["Title"] = "Users";
+    var q = Model.Query;
+    var r = Model.Result;
+    string PageUrl(int page) => Url.Action("Index", new { area = "Manage", search = q.Search, role = q.Role, status = q.Status, page })!;
+}
+
+<header class="manage-head">
+    <div>
+        <h1>Users</h1>
+        <p class="muted">@r.TotalCount account@(r.TotalCount == 1 ? "" : "s")</p>
+    </div>
+    @if (Model.CanManage)
+    {
+        <a class="btn btn-primary" asp-area="Manage" asp-action="Create">+ New account</a>
+    }
+</header>
+
+<form method="get" asp-area="Manage" asp-action="Index" class="filters panel" data-auto-submit>
+    <div class="field grow">
+        <label for="search">Search</label>
+        <input id="search" name="search" type="text" value="@q.Search" placeholder="Name, email, username or phone" />
+    </div>
+    <div class="field">
+        <label for="role">Role</label>
+        <select id="role" name="role">
+            <option value="">All</option>
+            @foreach (var role in Model.Roles)
+            {
+                <option value="@role" selected="@(q.Role == role)">@role</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="status">Account</label>
+        <select id="status" name="status">
+            <option value="" selected="@(string.IsNullOrEmpty(q.Status))">All</option>
+            <option value="banned" selected="@(q.Status == "banned")">Banned</option>
+            <option value="locked" selected="@(q.Status == "locked")">Locked (too many failed logins)</option>
+            <option value="unverified" selected="@(q.Status == "unverified")">Email not verified</option>
+        </select>
+    </div>
+    <noscript><button type="submit" class="btn btn-outline">Filter</button></noscript>
+</form>
+
+@if (r.Items.Count == 0)
+{
+    <div class="empty"><p>No user matches.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr><th>Name</th><th>Phone</th><th>Roles</th><th class="num">Orders</th><th>Account</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var u in r.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="strong" asp-area="Manage" asp-action="Details" asp-route-id="@u.Id">@(string.IsNullOrWhiteSpace(u.FullName) ? u.Email : u.FullName)</a>
+                            <div class="muted small">@u.Email</div>
+                        </td>
+                        <td>@u.Phone</td>
+                        <td>@foreach (var role in u.Roles) { <span class="type-badge role-badge">@role</span> }</td>
+                        <td class="num">@u.OrderCount</td>
+                        <td>
+                            @if (u.IsBanned) { <span class="status status-bad">Banned</span> }
+                            else if (u.IsLocked) { <span class="status status-wait">Locked</span> }
+                            else if (!u.EmailConfirmed) { <span class="status status-off">Not verified</span> }
+                            else { <span class="status status-ok">Active</span> }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (r.TotalPages > 1)
+    {
+        <nav class="pager" aria-label="Pages">
+            @if (r.HasPreviousPage) { <a class="btn btn-ghost btn-sm" href="@PageUrl(r.Page - 1)">← Previous</a> }
+            <span>Page @r.Page of @r.TotalPages</span>
+            @if (r.HasNextPage) { <a class="btn btn-ghost btn-sm" href="@PageUrl(r.Page + 1)">Next →</a> }
+        </nav>
+    }
+}

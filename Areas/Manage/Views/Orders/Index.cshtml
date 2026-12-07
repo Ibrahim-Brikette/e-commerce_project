@@ -1,0 +1,130 @@
+﻿@model ManageOrderListViewModel
+@{
+    ViewData["Title"] = "Orders";
+    var q = Model.Query;
+    var r = Model.Result;
+    var tabs = new (string Key, string Label)[] { ("all", "All"), ("to-confirm", "To confirm"), ("to-ship", "To ship"), ("shipped", "Shipped"), ("done", "Delivered"), ("cancelled", "Cancelled") };
+
+    // Link keeping the current filters
+    string Link(string? tab = null, int? page = null)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(Context.Request.QueryString.Value ?? "");
+        query.Remove("statuses");
+        if (tab is not null) { query["tab"] = tab; query.Remove("page"); }
+        if (page is not null) query["page"] = page.ToString();
+        var text = query.ToString();
+        return "/Manage/Orders" + (string.IsNullOrEmpty(text) ? "" : "?" + text);
+    }
+    bool HasMethod(PaymentMethod m) => q.PaymentMethods?.Contains(m) == true;
+    bool HasPayment(PaymentStatus s) => q.PaymentStatuses?.Contains(s) == true;
+}
+
+<header class="manage-head">
+    <div>
+        <h1>Orders</h1>
+        <p class="muted">@r.TotalCount order@(r.TotalCount == 1 ? "" : "s")@(Model.CustomerLabel is null ? "" : " of " + Model.CustomerLabel)</p>
+    </div>
+</header>
+
+<nav class="tabs" aria-label="Order status">
+    @foreach (var t in tabs)
+    {
+        <a class="tab @(Model.Tab == t.Key ? "is-active" : "")" href="@Link(t.Key)">@t.Label</a>
+    }
+</nav>
+
+<form method="get" action="/Manage/Orders" class="filters panel" data-auto-submit>
+    <input type="hidden" name="tab" value="@Model.Tab" />
+    @if (q.UserId is Guid uid) { <input type="hidden" name="userId" value="@uid" /> }
+    <div class="field grow">
+        <label for="customer">Customer</label>
+        <input id="customer" name="customer" type="text" value="@q.Customer" placeholder="Name or email" />
+    </div>
+    <div class="field">
+        <label for="paymentMethods">Payment</label>
+        <select id="paymentMethods" name="paymentMethods">
+            <option value="">All</option>
+            <option value="Cash" selected="@HasMethod(PaymentMethod.Cash)">Cash on delivery</option>
+            <option value="Stripe" selected="@HasMethod(PaymentMethod.Stripe)">Card</option>
+        </select>
+    </div>
+    <div class="field">
+        <label for="paymentStatuses">Paid?</label>
+        <select id="paymentStatuses" name="paymentStatuses">
+            <option value="">All</option>
+            <option value="Pending" selected="@HasPayment(PaymentStatus.Pending)">Not paid</option>
+            <option value="Paid" selected="@HasPayment(PaymentStatus.Paid)">Paid</option>
+            <option value="Refunded" selected="@HasPayment(PaymentStatus.Refunded)">Refunded</option>
+        </select>
+    </div>
+    <div class="field">
+        <label for="from">From</label>
+        <input id="from" name="from" type="date" value="@q.From?.ToString("yyyy-MM-dd")" />
+    </div>
+    <div class="field">
+        <label for="to">To</label>
+        <input id="to" name="to" type="date" value="@q.To?.ToString("yyyy-MM-dd")" />
+    </div>
+    <div class="field">
+        <label for="sort">Sort</label>
+        <select id="sort" name="sort">
+            <option value="" selected="@(string.IsNullOrEmpty(q.Sort))">Newest</option>
+            <option value="oldest" selected="@(q.Sort == "oldest")">Oldest</option>
+            <option value="total_desc" selected="@(q.Sort == "total_desc")">Total: high to low</option>
+            <option value="total_asc" selected="@(q.Sort == "total_asc")">Total: low to high</option>
+        </select>
+    </div>
+    <noscript><button type="submit" class="btn btn-outline">Filter</button></noscript>
+</form>
+
+@if (Model.Error is not null)
+{
+    <div class="flash flash-error">@Model.Error</div>
+}
+
+@if (r.Items.Count == 0)
+{
+    <div class="empty"><p>No order matches.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr><th>Order</th><th>Customer</th><th>City</th><th class="num">Items</th><th class="num">Total</th><th>Payment</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var o in r.Items)
+                {
+                    <tr>
+                        <td>
+                            <a class="strong" asp-area="Manage" asp-action="Details" asp-route-id="@o.Id">@OrderNumber.For(o.Id)</a>
+                            <div class="muted small">@o.OrderDate.ToLocalTime().ToString("d MMM yyyy, HH:mm")</div>
+                        </td>
+                        <td>
+                            @(string.IsNullOrWhiteSpace(o.CustomerName) ? o.CustomerEmail : o.CustomerName)
+                            <div class="muted small">@o.CustomerEmail</div>
+                        </td>
+                        <td>@o.ShippingCity</td>
+                        <td class="num">@o.ItemCount</td>
+                        <td class="num">@Money.Format(o.TotalAmount)</td>
+                        <td>
+                            <span class="status @OrderText.PaymentClass(o.PaymentStatus)">@OrderText.Payment(o.PaymentStatus)</span>
+                            <div class="muted small">@OrderText.Method(o.PaymentMethod)</div>
+                        </td>
+                        <td><span class="status @OrderText.StatusClass(o.Status)">@OrderText.Status(o.Status)</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (r.TotalPages > 1)
+    {
+        <nav class="pager" aria-label="Pages">
+            @if (r.HasPreviousPage) { <a class="btn btn-ghost btn-sm" href="@Link(page: r.Page - 1)">← Previous</a> }
+            <span>Page @r.Page of @r.TotalPages</span>
+            @if (r.HasNextPage) { <a class="btn btn-ghost btn-sm" href="@Link(page: r.Page + 1)">Next →</a> }
+        </nav>
+    }
+}

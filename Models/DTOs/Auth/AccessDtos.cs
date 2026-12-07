@@ -8,6 +8,9 @@ public record AssignRoleDto([Required] string Role);
 // Body of POST /api/admin/users/{userId}/permissions
 public record AssignPermissionDto([Required] string Permission);
 
+// Body of POST /api/admin/roles
+public record CreateRoleDto([Required] string Name);
+
 // Body of PUT /api/admin/roles/{roleName}/permissions (replaces the role's whole list)
 public record SetRolePermissionsDto([Required] List<string> Permissions);
 

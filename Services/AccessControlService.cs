@@ -18,6 +18,8 @@ public interface IAccessControlService
     IReadOnlyList<string> GetAllPermissions();
     Task<IReadOnlyList<RoleAccessDto>> GetRolesAsync();
     Task<ServiceResult> SetRolePermissionsAsync(string roleName, IEnumerable<string> permissions);
+    Task<ServiceResult> CreateRoleAsync(string roleName);
+    Task<ServiceResult> DeleteRoleAsync(string roleName);
 
     Task<ServiceResult<UserAccessDto>> GetUserAccessAsync(Guid userId);
     Task<ServiceResult> AssignRoleAsync(Guid userId, string roleName);
@@ -92,6 +94,40 @@ public class AccessControlService : IAccessControlService
         }
 
         return ServiceResult.Ok($"Permissions of role '{role.Name}' updated.");
+    }
+
+    // A new role starts with no permission. Names: letters, digits, spaces and - (2 to 30 characters).
+    public async Task<ServiceResult> CreateRoleAsync(string roleName)
+    {
+        var name = (roleName ?? string.Empty).Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z][A-Za-z0-9 \-]{1,29}$"))
+            return ServiceResult.Fail(400, "A role name is 2 to 30 letters, digits, spaces or -, starting with a letter.");
+        if (await _roleManager.RoleExistsAsync(name))
+            return ServiceResult.Fail(409, $"The role '{name}' already exists.");
+
+        var result = await _roleManager.CreateAsync(new Role { Name = name });
+        if (!result.Succeeded)
+            return ServiceResult.Fail(400, "Could not create the role.", result.Errors.Select(e => e.Description));
+        return ServiceResult.Ok($"Role '{name}' created. Now choose its permissions.");
+    }
+
+    // Admin and Customer are built in. A role still given to someone cannot be deleted.
+    public async Task<ServiceResult> DeleteRoleAsync(string roleName)
+    {
+        var role = await _roleManager.FindByNameAsync(roleName);
+        if (role is null)
+            return ServiceResult.Fail(404, $"Role '{roleName}' not found.");
+        if (role.Name is DbSeeder.AdminRole or DbSeeder.CustomerRole)
+            return ServiceResult.Fail(400, $"The {role.Name} role is built in and cannot be deleted.");
+
+        var holders = await _userManager.GetUsersInRoleAsync(role.Name!);
+        if (holders.Count > 0)
+            return ServiceResult.Fail(409, $"{holders.Count} user(s) still have the role '{role.Name}'. Remove it from them first.");
+
+        var result = await _roleManager.DeleteAsync(role);
+        if (!result.Succeeded)
+            return ServiceResult.Fail(400, "Could not delete the role.", result.Errors.Select(e => e.Description));
+        return ServiceResult.Ok($"Role '{role.Name}' deleted.");
     }
 
     // USERS -> ROLES (AspNetUserRoles) and USERS -> PERMISSIONS (AspNetUserClaims)

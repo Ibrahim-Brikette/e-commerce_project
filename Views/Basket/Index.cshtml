@@ -72,7 +72,7 @@
                 <h2>Summary</h2>
                 <dl>
                     <dt>Subtotal</dt><dd>@Money.Format(Model.Total)</dd>
-                    <dt>Delivery</dt><dd class="muted">Calculated at checkout</dd>
+                    <dt>Delivery</dt><dd class="free">Free</dd>
                 </dl>
                 <p class="summary-total"><span>Total</span><span>@Money.Format(Model.Total)</span></p>
 
@@ -83,9 +83,16 @@
                 }
                 else
                 {
-                    @* Checkout (address, then card or cash) is the next phase *@
-                    <button type="button" class="btn btn-primary btn-block" disabled>Checkout</button>
-                    <p class="muted small center">Checkout is coming in the next step.</p>
+                    @if (Model.HasProblems)
+                    {
+                        <button type="button" class="btn btn-primary btn-block" disabled>Checkout</button>
+                        <p class="muted small center">Fix the marked lines first.</p>
+                    }
+                    else
+                    {
+                        <a class="btn btn-primary btn-block" href="/checkout">Checkout</a>
+                        <p class="muted small center">Cash on delivery or card.</p>
+                    }
                 }
                 <a class="small-link center-block" href="/shop">← Continue shopping</a>
             </aside>

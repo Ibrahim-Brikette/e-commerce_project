@@ -167,4 +167,26 @@
             }
         }
     }
+    // 6. Checkout: the new-address fields open only when "A new address" is chosen;
+    //    the card choice shows the euro amount and changes the button text
+    var checkout = document.querySelector("form[data-checkout]");
+    if (checkout) {
+        var newAddress = checkout.querySelector("[data-new-address]");
+        var newChoice = checkout.querySelector("[data-new-choice]");
+        var cardNote = checkout.querySelector("[data-card-note]");
+        var cardChoice = checkout.querySelector("[data-card-choice]");
+        var submit = checkout.querySelector("button[type=submit]");
+        var showAddress = function () { if (newAddress && newChoice) newAddress.hidden = !newChoice.checked; };
+        var showPayment = function () {
+            var card = !!(cardChoice && cardChoice.checked);
+            if (cardNote) cardNote.hidden = !card;
+            if (submit && !submit.classList.contains("is-loading")) {
+                submit.textContent = submit.getAttribute(card ? "data-place-label-card" : "data-place-label-cash");
+            }
+        };
+        checkout.querySelectorAll("[data-address-choice]").forEach(function (r) { r.addEventListener("change", showAddress); });
+        checkout.querySelectorAll("[data-pay-choice]").forEach(function (r) { r.addEventListener("change", showPayment); });
+        showAddress();
+        showPayment();
+    }
 })();
