@@ -1,0 +1,48 @@
+﻿@model List<CategoryDto>
+@{
+    ViewData["Title"] = "Categories";
+}
+
+<header class="manage-head">
+    <div>
+        <h1>Categories</h1>
+        <p class="muted">The <strong>product type</strong> of a category decides the product form: sizes × colours for clothing, bottle sizes and notes for fragrances.</p>
+    </div>
+    <a class="btn btn-primary" asp-area="Manage" asp-action="Create">+ New category</a>
+</header>
+
+@if (Model.Count == 0)
+{
+    <div class="empty">
+        <p>No categories yet.</p>
+        <a class="btn btn-primary" asp-area="Manage" asp-action="Create">Add the first category</a>
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead>
+                <tr><th>Name</th><th>Product type</th><th>Description</th><th class="num">Visible products</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td class="strong">@c.Name</td>
+                        <td><span class="type-badge type-@c.ProductType.ToString().ToLowerInvariant()">@CatalogLists.Label(c.ProductType)</span></td>
+                        <td class="muted clamp">@(c.Description ?? "—")</td>
+                        <td class="num">@c.ProductCount</td>
+                        <td class="actions">
+                            <a class="btn btn-ghost btn-sm" asp-area="Manage" asp-action="Edit" asp-route-id="@c.Id">Edit</a>
+                            <form asp-area="Manage" asp-action="Delete" asp-route-id="@c.Id" method="post" class="inline-form"
+                                  data-confirm="Delete the category &quot;@c.Name&quot;? This is refused while it has products.">
+                                <button type="submit" class="btn btn-danger-ghost btn-sm">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

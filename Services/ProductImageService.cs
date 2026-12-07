@@ -55,6 +55,8 @@ public class LocalFileStorage : IFileStorage
 public interface IProductImageService
 {
     Task<List<ProductImageDto>> UploadAsync(Guid productId, IReadOnlyList<IFormFile> files, string? altText);
+    // Checks photos without saving anything (used by the "New product" form before the product is created)
+    Task ValidateAsync(IReadOnlyList<IFormFile> files, int existingCount = 0);
     Task DeleteAsync(Guid productId, Guid imageId);
     Task SetMainAsync(Guid productId, Guid imageId);
     Task ReorderAsync(Guid productId, IReadOnlyList<Guid> imageIds);
@@ -88,20 +90,9 @@ public class ProductImageService : IProductImageService
             throw new ArgumentException("Send at least one file in the \"files\" field (multipart/form-data).");
 
         var existing = await _db.ProductImages.Where(i => i.ProductId == productId).ToListAsync();
-        if (existing.Count + files.Count > MaxImagesPerProduct)
-            throw new BusinessRuleException(
-                $"A product can have at most {MaxImagesPerProduct} images (it has {existing.Count}, you sent {files.Count}).");
 
         // Check every file before saving any of them
-        var checkedFiles = new List<(IFormFile File, string Extension)>();
-        foreach (var file in files)
-        {
-            if (file.Length == 0) throw new ArgumentException($"'{file.FileName}' is empty.");
-            if (file.Length > MaxFileBytes) throw new ArgumentException($"'{file.FileName}' is larger than 5 MB.");
-            var extension = await DetectImageTypeAsync(file)
-                ?? throw new ArgumentException($"'{file.FileName}' is not a JPG, PNG or WebP image.");
-            checkedFiles.Add((file, extension));
-        }
+        var checkedFiles = await CheckFilesAsync(files, existing.Count);
 
         var nextOrder = existing.Count == 0 ? 1 : existing.Max(i => i.SortOrder) + 1;
         var hasMain = existing.Any(i => i.IsMain);
@@ -192,6 +183,28 @@ public class ProductImageService : IProductImageService
         .Select(ToDto).ToList();
 
     public Task DeleteFileAsync(string fileName) => _storage.DeleteAsync(fileName);
+
+    public async Task ValidateAsync(IReadOnlyList<IFormFile> files, int existingCount = 0) =>
+        await CheckFilesAsync(files, existingCount);
+
+    // The photo rules, in one place: count, size, real image type. Returns each file with its extension.
+    private async Task<List<(IFormFile File, string Extension)>> CheckFilesAsync(IReadOnlyList<IFormFile> files, int existingCount)
+    {
+        if (existingCount + files.Count > MaxImagesPerProduct)
+            throw new BusinessRuleException(
+                $"A product can have at most {MaxImagesPerProduct} images (it has {existingCount}, you sent {files.Count}).");
+
+        var checkedFiles = new List<(IFormFile File, string Extension)>();
+        foreach (var file in files)
+        {
+            if (file.Length == 0) throw new ArgumentException($"'{file.FileName}' is empty.");
+            if (file.Length > MaxFileBytes) throw new ArgumentException($"'{file.FileName}' is larger than 5 MB.");
+            var extension = await DetectImageTypeAsync(file)
+                ?? throw new ArgumentException($"'{file.FileName}' is not a JPG, PNG or WebP image.");
+            checkedFiles.Add((file, extension));
+        }
+        return checkedFiles;
+    }
 
     private async Task<ProductImage> FindAsync(Guid productId, Guid imageId) =>
         await _db.ProductImages.FirstOrDefaultAsync(i => i.Id == imageId && i.ProductId == productId)

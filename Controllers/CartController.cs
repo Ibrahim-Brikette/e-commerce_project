@@ -62,7 +62,7 @@ public class CartController : UserApiController
                 var v = i.ProductVariant!;
                 return new CartItemDto(
                     i.Id, v.ProductId, v.Id, v.Product.Name, v.Label,
-                    v.Product.Price, i.Quantity, v.Product.Price * i.Quantity, v.Stock);
+                    v.Price ?? v.Product.Price, i.Quantity, (v.Price ?? v.Product.Price) * i.Quantity, v.Stock);
             })
             .ToList();
 

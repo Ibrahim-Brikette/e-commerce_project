@@ -1,0 +1,98 @@
+﻿@model ShopCart
+@{
+    ViewData["Title"] = "Your cart";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+}
+
+<div class="container cart-page">
+    <header class="shop-head">
+        <h1>Your cart</h1>
+        @if (!Model.IsEmpty)
+        {
+            <p class="muted">@Model.Count item@(Model.Count == 1 ? "" : "s")</p>
+        }
+    </header>
+
+    @if (Model.IsEmpty)
+    {
+        <div class="empty">
+            <p>Your cart is empty.</p>
+            <a class="btn btn-primary" href="/shop">Start shopping</a>
+        </div>
+    }
+    else
+    {
+        <div class="cart-layout">
+            <section class="cart-lines">
+                @if (Model.HasProblems)
+                {
+                    <p class="alert alert-error">Some products changed since you added them. Check the lines marked below.</p>
+                }
+
+                @foreach (var line in Model.Lines)
+                {
+                    var url = $"/product/{line.ProductId}/{Slug.For(line.ProductName)}";
+                    <article class="cart-line @(line.Available ? "" : "is-unavailable")">
+                        <a class="cart-thumb" href="@url">
+                            <img src="@(line.ImageUrl ?? Url.Content("~/img/placeholder.svg"))" alt="" loading="lazy" />
+                        </a>
+                        <div class="cart-info">
+                            <p class="card-brand">@line.BrandName</p>
+                            <a class="cart-name" href="@url">@line.ProductName</a>
+                            @if (line.ShowVariant) { <p class="muted small">@line.VariantLabel</p> }
+                            <p class="small">@Money.Format(line.UnitPrice)</p>
+                            @if (line.Warning is not null) { <p class="line-warning">@line.Warning</p> }
+                        </div>
+                        <div class="cart-actions">
+                            @if (line.Available)
+                            {
+                                <form action="/cart/update" method="post" class="qty-form" data-qty-form>
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="variantId" value="@line.VariantId" />
+                                    <div class="qty" data-qty>
+                                        <button type="button" class="qty-btn" data-qty-step="-1" aria-label="One less">−</button>
+                                        <input type="number" name="quantity" value="@line.Quantity" min="0" max="@Math.Min(99, line.Stock)" aria-label="Quantity" />
+                                        <button type="button" class="qty-btn" data-qty-step="1" aria-label="One more">+</button>
+                                    </div>
+                                    <noscript><button type="submit" class="btn btn-ghost btn-sm">Update</button></noscript>
+                                </form>
+                            }
+                            <form action="/cart/remove" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="variantId" value="@line.VariantId" />
+                                <button type="submit" class="link-btn small">Remove</button>
+                            </form>
+                        </div>
+                        <p class="cart-line-total">@(line.Available ? Money.Format(line.LineTotal) : "—")</p>
+                    </article>
+                }
+            </section>
+
+            <aside class="cart-summary">
+                <h2>Summary</h2>
+                <dl>
+                    <dt>Subtotal</dt><dd>@Money.Format(Model.Total)</dd>
+                    <dt>Delivery</dt><dd class="muted">Calculated at checkout</dd>
+                </dl>
+                <p class="summary-total"><span>Total</span><span>@Money.Format(Model.Total)</span></p>
+
+                @if (!signedIn)
+                {
+                    <a class="btn btn-primary btn-block" href="/Account/Login?returnUrl=%2Fcart">Log in to check out</a>
+                    <p class="muted small center">New here? <a href="/Account/Register">Create an account</a>. Your cart is kept.</p>
+                }
+                else
+                {
+                    @* Checkout (address, then card or cash) is the next phase *@
+                    <button type="button" class="btn btn-primary btn-block" disabled>Checkout</button>
+                    <p class="muted small center">Checkout is coming in the next step.</p>
+                }
+                <a class="small-link center-block" href="/shop">← Continue shopping</a>
+            </aside>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/shop.js" asp-append-version="true"></script>
+}

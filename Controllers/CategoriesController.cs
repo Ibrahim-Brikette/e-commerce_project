@@ -37,21 +37,21 @@ public class CategoriesController : ControllerBase
         return category is null ? NotFound() : category;
     }
 
-    /// <summary>POST /api/categories: create a category. Body: { "name": "Perfumes", "description": "..." }. 409 if the name exists. Permission: Categories.Manage.</summary>
+    /// <summary>POST /api/categories: create a category. Body: { "name": "Perfumes", "description": "...", "productType": "Fragrance" } (productType: Other, Clothing or Fragrance; default Other). 409 if the name exists. Permission: Categories.Manage.</summary>
     [HttpPost]
     [Authorize(Policy = Permissions.Categories.Manage)]
     public async Task<ActionResult<CategoryDto>> Create(CategoryRequest req)
     {
-        var category = await _categories.CreateAsync(new Category { Name = req.Name, Description = req.Description });
+        var category = await _categories.CreateAsync(new Category { Name = req.Name, Description = req.Description, ProductType = req.ProductType });
         return CreatedAtAction(nameof(GetById), new { id = category.Id }, await _catalog.GetCategoryAsync(category.Id));
     }
 
-    /// <summary>PUT /api/categories/{id}: edit a category (same body as POST). Permission: Categories.Manage.</summary>
+    /// <summary>PUT /api/categories/{id}: edit a category (same body as POST). 409 when switching between Clothing and Fragrance while it has products. Permission: Categories.Manage.</summary>
     [HttpPut("{id:guid}")]
     [Authorize(Policy = Permissions.Categories.Manage)]
     public async Task<ActionResult<CategoryDto>> Update(Guid id, CategoryRequest req)
     {
-        if (!await _categories.UpdateAsync(new Category { Id = id, Name = req.Name, Description = req.Description })) return NotFound();
+        if (!await _categories.UpdateAsync(new Category { Id = id, Name = req.Name, Description = req.Description, ProductType = req.ProductType })) return NotFound();
         return (await _catalog.GetCategoryAsync(id))!;
     }
 

@@ -1,0 +1,56 @@
+﻿@model CategoryFormViewModel
+@{
+    var isNew = Model.Id is null;
+    ViewData["Title"] = isNew ? "New category" : "Edit category";
+}
+
+<header class="manage-head">
+    <div>
+        <a class="back-link" asp-area="Manage" asp-action="Index">← Categories</a>
+        <h1>@ViewData["Title"]</h1>
+    </div>
+</header>
+
+<form asp-area="Manage" asp-action="@(isNew ? "Create" : "Edit")" asp-route-id="@Model.Id" method="post" class="form panel narrow" novalidate>
+    <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
+
+    <div class="field">
+        <label asp-for="Name"></label>
+        <input asp-for="Name" type="text" placeholder="Perfumes" maxlength="100" autofocus />
+        <span asp-validation-for="Name" class="field-error"></span>
+    </div>
+
+    <fieldset class="field">
+        <legend>Product type</legend>
+        <div class="choice-cards">
+            @foreach (var type in Enum.GetValues<ProductType>())
+            {
+                <label class="choice-card">
+                    <input type="radio" asp-for="ProductType" value="@type" id="type-@type" />
+                    <span class="choice-title">@CatalogLists.Label(type)</span>
+                    <span class="choice-hint">@CatalogLists.Hint(type)</span>
+                </label>
+            }
+        </div>
+        <span asp-validation-for="ProductType" class="field-error"></span>
+        @if (!isNew)
+        {
+            <p class="field-help">Switching between Clothing and Fragrance is only possible while the category has no products.</p>
+        }
+    </fieldset>
+
+    <div class="field">
+        <label asp-for="Description"></label>
+        <textarea asp-for="Description" rows="3" maxlength="500" placeholder="Optional"></textarea>
+        <span asp-validation-for="Description" class="field-error"></span>
+    </div>
+
+    <div class="form-actions">
+        <a class="btn btn-ghost" asp-area="Manage" asp-action="Index">Cancel</a>
+        <button type="submit" class="btn btn-primary">@(isNew ? "Add category" : "Save")</button>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

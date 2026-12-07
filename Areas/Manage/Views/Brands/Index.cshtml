@@ -1,0 +1,55 @@
+﻿@model List<BrandDto>
+@{
+    ViewData["Title"] = "Brands";
+    var newBrand = (BrandFormViewModel)ViewBag.NewBrand;
+}
+
+<header class="manage-head">
+    <div>
+        <h1>Brands</h1>
+        <p class="muted">Every product belongs to one brand.</p>
+    </div>
+</header>
+
+<form asp-area="Manage" asp-action="Create" method="post" class="panel inline-add" novalidate>
+    <div class="field grow">
+        <label for="NewBrand_Name">New brand</label>
+        <input id="NewBrand_Name" name="NewBrand.Name" value="@newBrand.Name" type="text" placeholder="Brand name" maxlength="100"
+               data-val="true" data-val-required="Name is required." data-val-length="Name can be at most 100 characters." data-val-length-max="100" />
+        <span class="field-error" data-valmsg-for="NewBrand.Name" data-valmsg-replace="true"></span>
+    </div>
+    <button type="submit" class="btn btn-primary">Add brand</button>
+</form>
+
+@if (Model.Count == 0)
+{
+    <div class="empty"><p>No brands yet. Add the first one above.</p></div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th>Name</th><th class="num">Visible products</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var b in Model)
+                {
+                    <tr>
+                        <td class="strong">@b.Name</td>
+                        <td class="num">@b.ProductCount</td>
+                        <td class="actions">
+                            <a class="btn btn-ghost btn-sm" asp-area="Manage" asp-action="Edit" asp-route-id="@b.Id">Rename</a>
+                            <form asp-area="Manage" asp-action="Delete" asp-route-id="@b.Id" method="post" class="inline-form"
+                                  data-confirm="Delete the brand &quot;@b.Name&quot;? This is refused while it has products.">
+                                <button type="submit" class="btn btn-danger-ghost btn-sm">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -86,9 +86,11 @@ public class RegisterViewModel : IValidatableObject
     [Display(Name = "Phone number")]
     public string PhoneNumber { get; set; } = string.Empty;
 
-    // What is saved: "+" + country code + digits, e.g. "+21620123456"
+    // What is saved: "+" + country code + digits, e.g. "+21620123456".
+    // [ValidateNever]: validation must not read it; PhoneNumber is null when the field was sent empty.
+    [ValidateNever]
     public string FullPhoneNumber =>
-        $"+{Countries.Find(PhoneCountry)?.DialCode}{new string(PhoneNumber.Where(char.IsDigit).ToArray())}";
+        $"+{Countries.Find(PhoneCountry)?.DialCode}{new string((PhoneNumber ?? string.Empty).Where(char.IsDigit).ToArray())}";
 
     [Required(ErrorMessage = "Email is required.")]
     [EmailAddress(ErrorMessage = "Enter a valid email address.")]

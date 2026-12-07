@@ -1,0 +1,166 @@
+﻿@model ProductListViewModel
+@{
+    ViewData["Title"] = "Products";
+    var q = Model.Query;
+    var r = Model.Result;
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+
+    // Builds a link to another page of the table, keeping the filters
+    string PageUrl(int page) => Url.Action("Index", new
+    {
+        area = "Manage", search = q.Search, categoryId = q.CategoryId, brandId = q.BrandId, status = q.Status,
+        lowStock = q.LowStock ? true : (bool?)null, sort = q.Sort, page
+    })!;
+}
+
+<header class="manage-head">
+    <div>
+        <h1>Products</h1>
+        <p class="muted">@r.TotalCount product@(r.TotalCount == 1 ? "" : "s"), hidden ones included.</p>
+    </div>
+    @if (Model.CanCreate)
+    {
+        <a class="btn btn-primary" asp-area="Manage" asp-action="Create">+ New product</a>
+    }
+</header>
+
+<form method="get" asp-area="Manage" asp-action="Index" class="filters panel" data-auto-submit>
+    <div class="field grow">
+        <label for="search">Search</label>
+        <input id="search" name="search" type="text" value="@q.Search" placeholder="Name, brand or SKU" />
+    </div>
+    <div class="field">
+        <label for="categoryId">Category</label>
+        <select id="categoryId" name="categoryId">
+            <option value="">All</option>
+            @foreach (var c in Model.Categories)
+            {
+                <option value="@c.Id" selected="@(c.Id == q.CategoryId)">@c.Name</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="brandId">Brand</label>
+        <select id="brandId" name="brandId">
+            <option value="">All</option>
+            @foreach (var b in Model.Brands)
+            {
+                <option value="@b.Id" selected="@(b.Id == q.BrandId)">@b.Name</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="status">Status</label>
+        <select id="status" name="status">
+            <option value="" selected="@(string.IsNullOrEmpty(q.Status))">All</option>
+            <option value="visible" selected="@(q.Status == "visible")">Visible</option>
+            <option value="hidden" selected="@(q.Status == "hidden")">Hidden</option>
+        </select>
+    </div>
+    <div class="field">
+        <label for="sort">Sort</label>
+        <select id="sort" name="sort">
+            <option value="" selected="@(string.IsNullOrEmpty(q.Sort))">Newest</option>
+            <option value="name" selected="@(q.Sort == "name")">Name</option>
+            <option value="price" selected="@(q.Sort == "price")">Price</option>
+            <option value="stock" selected="@(q.Sort == "stock")">Stock (lowest first)</option>
+        </select>
+    </div>
+    <label class="check filter-check">
+        <input type="checkbox" name="lowStock" value="true" checked="@q.LowStock" />
+        <span>Low stock (5 or less)</span>
+    </label>
+    <noscript><button type="submit" class="btn btn-outline">Filter</button></noscript>
+</form>
+
+@if (r.Items.Count == 0)
+{
+    <div class="empty">
+        <p>No product matches.</p>
+        @if (Model.CanCreate)
+        {
+            <a class="btn btn-primary" asp-area="Manage" asp-action="Create">Add a product</a>
+        }
+    </div>
+}
+else
+{
+    <div class="table-wrap">
+        <table class="table products-table">
+            <thead>
+                <tr><th></th><th>Product</th><th>Category</th><th class="num">Price</th><th class="num">Stock</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var p in r.Items)
+                {
+                    var stockClass = p.TotalStock == 0 ? "stock-out" : p.TotalStock <= 5 ? "stock-low" : "";
+                    <tr>
+                        <td class="thumb-cell">
+                            @if (p.MainImageUrl is not null)
+                            {
+                                <img class="thumb" src="@p.MainImageUrl" alt="" loading="lazy" />
+                            }
+                            else
+                            {
+                                <span class="thumb thumb-empty" aria-hidden="true"></span>
+                            }
+                        </td>
+                        <td>
+                            <a class="strong" asp-area="Manage" asp-action="Edit" asp-route-id="@p.Id">@p.Name</a>
+                            <div class="muted small">@p.BrandName · @p.VariantCount variant@(p.VariantCount == 1 ? "" : "s")</div>
+                        </td>
+                        <td>
+                            @p.CategoryName
+                            <div><span class="type-badge type-@p.ProductType.ToString().ToLowerInvariant()">@CatalogLists.Label(p.ProductType)</span></div>
+                        </td>
+                        <td class="num">
+                            @Money.Format(p.Price)
+                            @if (p.MinVariantPrice is not null)
+                            {
+                                <div class="muted small">variants @Money.Format(p.MinVariantPrice.Value)@(p.MaxVariantPrice != p.MinVariantPrice ? " – " + Money.Format(p.MaxVariantPrice!.Value) : "")</div>
+                            }
+                        </td>
+                        <td class="num"><span class="@stockClass">@p.TotalStock</span></td>
+                        <td>
+                            @if (p.IsActive)
+                            {
+                                <span class="status status-on">Visible</span>
+                            }
+                            else
+                            {
+                                <span class="status status-off">Hidden</span>
+                            }
+                        </td>
+                        <td class="actions">
+                            @if (Model.CanEdit || Model.CanManageStock)
+                            {
+                                <a class="btn btn-ghost btn-sm" asp-area="Manage" asp-action="Edit" asp-route-id="@p.Id">@(Model.CanEdit ? "Edit" : "Stock")</a>
+                            }
+                            @if (Model.CanEdit)
+                            {
+                                <form asp-area="Manage" asp-action="SetVisible" asp-route-id="@p.Id" asp-route-visible="@(!p.IsActive)" asp-route-returnUrl="@returnUrl" method="post" class="inline-form">
+                                    <button type="submit" class="btn btn-ghost btn-sm">@(p.IsActive ? "Hide" : "Show")</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (r.TotalPages > 1)
+    {
+        <nav class="pager" aria-label="Pages">
+            @if (r.HasPreviousPage)
+            {
+                <a class="btn btn-ghost btn-sm" href="@PageUrl(r.Page - 1)">← Previous</a>
+            }
+            <span class="muted">Page @r.Page of @r.TotalPages</span>
+            @if (r.HasNextPage)
+            {
+                <a class="btn btn-ghost btn-sm" href="@PageUrl(r.Page + 1)">Next →</a>
+            }
+        </nav>
+    }
+}

@@ -116,6 +116,8 @@ namespace e_commerce.Models.Data
             // Text lengths and money precision
             modelBuilder.Entity<Product>().Property(p => p.Gender).HasMaxLength(10).IsRequired();
             modelBuilder.Entity<ProductVariant>().Property(v => v.Sku).HasMaxLength(64);
+            // Optional own price of a variant (null = the product's price)
+            modelBuilder.Entity<ProductVariant>().Property(v => v.Price).HasPrecision(18, 2);
             modelBuilder.Entity<OrderItem>().Property(oi => oi.ProductName).HasMaxLength(200).IsRequired();
             modelBuilder.Entity<OrderItem>().Property(oi => oi.VariantLabel).HasMaxLength(100).IsRequired();
             modelBuilder.Entity<Product>().Property(p => p.Price).HasPrecision(18, 2);

@@ -1,0 +1,8 @@
+﻿@model int
+<a class="icon-link cart-link" href="/cart" aria-label="Cart, @Model item@(Model == 1 ? "" : "s")">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>
+    @if (Model > 0)
+    {
+        <span class="cart-badge">@(Model > 99 ? "99+" : Model.ToString())</span>
+    }
+</a>

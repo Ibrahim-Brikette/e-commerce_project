@@ -12,6 +12,9 @@
         public string? Color { get; set; }
         public string? Description { get; set; }
 
+        // Optional own price (e.g. a 100 ml bottle costs more than 30 ml). Null = the product's price.
+        public decimal? Price { get; set; }
+
         // Units available. Reduced when an order is placed, put back when it is cancelled.
         public int Stock { get; set; }
 
@@ -25,6 +28,9 @@
         public Product Product { get; set; } = null!;
         public ICollection<CartItem> CartItems { get; set; } = new List<CartItem>();
         public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
+
+        // The price the customer pays for this variant: its own price, or the product's price
+        public decimal EffectivePrice => Price ?? Product.Price;
 
         // "M / Blue", "M", "Blue" or "Default". Not stored: computed from the columns.
         public string Label =>

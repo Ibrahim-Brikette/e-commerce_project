@@ -1,0 +1,217 @@
+﻿@model ShopIndexViewModel
+@{
+    ViewData["Title"] = Model.Title;
+    var q = Model.Query;
+    var f = Model.Facets;
+    var r = Model.Result;
+    var sort = string.IsNullOrWhiteSpace(q.Sort) ? ProductSorts.Newest : q.Sort;
+
+    bool HasId(List<Guid>? list, string value) => Guid.TryParse(value, out var id) && list?.Contains(id) == true;
+
+    // Link to another page of results, keeping every filter
+    string PageUrl(int page)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(Context.Request.QueryString.Value ?? "");
+        query["page"] = page.ToString();
+        return "/shop?" + query;
+    }
+
+    // Options worth showing: the ones with products, plus the ticked ones (so they can be unticked)
+    List<FilterOptionDto> Visible(List<FilterOptionDto>? options, List<string>? selected)
+    {
+        var list = (options ?? new()).Where(o => o.Count > 0 || Picked(selected, o.Value)).ToList();
+        foreach (var value in selected ?? new())
+            if (!string.IsNullOrWhiteSpace(value) && !list.Any(o => o.Value.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase)))
+                list.Add(new FilterOptionDto(value.Trim(), value.Trim(), 0));
+        return list;
+    }
+    bool Picked(List<string>? selected, string value) =>
+        selected?.Any(s => s?.Trim().Equals(value, StringComparison.OrdinalIgnoreCase) == true) == true;
+}
+
+@* A group of tick boxes with counts. After "shown" options the rest fold away behind "Show N more" (shop.js);
+   ticked options never fold. *@
+@{
+    void CheckList(string legend, string name, List<FilterOptionDto> options, Func<string, bool> isPicked, int shown = 6, bool searchable = false)
+    {
+        if (options.Count == 0) return;
+        var extra = options.Count(o => !isPicked(o.Value)) - shown;
+        <fieldset class="filter-group" data-collapsible="@(extra > 0 ? "1" : "0")">
+            <legend>@legend</legend>
+            @if (searchable && options.Count > shown)
+            {
+                <input type="search" class="filter-search" placeholder="Find a @legend.ToLowerInvariant().TrimEnd('s')" aria-label="Find a @legend.ToLowerInvariant().TrimEnd('s')" data-option-search />
+            }
+            @{ var unpicked = 0; }
+            @foreach (var o in options)
+            {
+                var picked = isPicked(o.Value);
+                var more = !picked && ++unpicked > shown;
+                <label class="filter-option@(more ? " more-option" : "")" data-label="@o.Label.ToLowerInvariant()">
+                    <input type="checkbox" name="@name" value="@o.Value" checked="@picked" /> <span>@o.Label</span> <span class="count">@o.Count</span>
+                </label>
+            }
+            @if (extra > 0)
+            {
+                <button type="button" class="link-btn show-more" data-show-more hidden>Show @extra more</button>
+            }
+        </fieldset>
+    }
+
+    // Small buttons (sizes, seasons): the count is in the tooltip
+    void ChipList(string legend, string name, List<FilterOptionDto> options, List<string>? selected)
+    {
+        if (options.Count == 0) return;
+        <fieldset class="filter-group">
+            <legend>@legend</legend>
+            <div class="filter-chips">
+                @foreach (var o in options)
+                {
+                    <label class="chip-check" title="@o.Count product@(o.Count == 1 ? "" : "s")"><input type="checkbox" name="@name" value="@o.Value" checked="@Picked(selected, o.Value)" /><span>@o.Label</span></label>
+                }
+            </div>
+        </fieldset>
+    }
+}
+
+<div class="container shop">
+    <header class="shop-head">
+        <div>
+            <h1>@Model.Title</h1>
+            <p class="muted">@r.TotalCount product@(r.TotalCount == 1 ? "" : "s")</p>
+        </div>
+    </header>
+
+    @* All filters are one GET form (id shop-filters): every choice is in the URL. shop.js sends it as soon as
+       something changes. The product cards are NOT inside it (they have their own ♡ forms); the sort list
+       outside joins it with form="shop-filters". *@
+    <div class="shop-layout">
+    <form method="get" action="/shop" id="shop-filters" class="filters-form" data-shop-filters>
+        <input type="hidden" name="search" value="@q.Search" />
+
+        <details class="filters-panel" open data-has-filters="@(Model.HasFilters ? "1" : "0")">
+            <summary class="filters-toggle">Filters</summary>
+            <div class="filters-body">
+                @if (f is not null)
+                {
+                    CheckList("Category", "categoryIds", f.Categories.Where(o => o.Count > 0 || HasId(q.CategoryIds, o.Value)).ToList(), v => HasId(q.CategoryIds, v));
+                    CheckList("For", "genders", Visible(f.Genders, q.Genders), v => Picked(q.Genders, v));
+
+                    <fieldset class="filter-group">
+                        <legend>Price (TND)</legend>
+                        <div class="price-range">
+                            <input type="number" name="minPrice" value="@q.MinPrice" min="0" step="1" placeholder="@(f.PriceRange.Min?.ToString("0") ?? "Min")" aria-label="Minimum price" />
+                            <span>–</span>
+                            <input type="number" name="maxPrice" value="@q.MaxPrice" min="0" step="1" placeholder="@(f.PriceRange.Max?.ToString("0") ?? "Max")" aria-label="Maximum price" />
+                        </div>
+                    </fieldset>
+
+                    CheckList("Brand", "brandIds", f.Brands.Where(o => o.Count > 0 || HasId(q.BrandIds, o.Value)).ToList(), v => HasId(q.BrandIds, v), searchable: true);
+
+                    <fieldset class="filter-group">
+                        <legend>Availability</legend>
+                        <label class="filter-option"><input type="checkbox" name="inStock" value="true" checked="@(q.InStock == true)" /> <span>In stock only</span> <span class="count">@f.InStockCount</span></label>
+                        @if (f.NewInCount > 0 || q.NewIn == true)
+                        {
+                            <label class="filter-option"><input type="checkbox" name="newIn" value="true" checked="@(q.NewIn == true)" /> <span>New in (last @CatalogLists.NewForDays days)</span> <span class="count">@f.NewInCount</span></label>
+                        }
+                    </fieldset>
+
+                    CheckList("Colour", "colors", Visible(f.Colors, q.Colors), v => Picked(q.Colors, v));
+
+                    @if (Model.ShowClothing)
+                    {
+                        <h3 class="filter-section">Clothing</h3>
+                        ChipList("Size", "sizes", Visible(f.ClothingSizes, q.Sizes?.Where(s => !CatalogLists.BottleSizes.Contains(s) && !(s ?? "").EndsWith("ml", StringComparison.OrdinalIgnoreCase)).ToList()), q.Sizes);
+                        CheckList("Fit", "fit", Visible(f.Fits, q.Fit), v => Picked(q.Fit, v));
+                        CheckList("Material", "material", Visible(f.Materials, q.Material), v => Picked(q.Material, v), searchable: true);
+                    }
+
+                    @if (Model.ShowFragrance)
+                    {
+                        <h3 class="filter-section">Fragrance</h3>
+                        CheckList("Fragrance family", "fragranceFamily", Visible(f.FragranceFamilies, q.FragranceFamily), v => Picked(q.FragranceFamily, v));
+                        CheckList("Concentration", "concentration", Visible(f.Concentrations, q.Concentration), v => Picked(q.Concentration, v));
+                        ChipList("Season", "season", Visible(f.Seasons, q.Season), q.Season);
+                        ChipList("Bottle size", "sizes", Visible(f.BottleSizes, q.Sizes?.Where(s => CatalogLists.BottleSizes.Contains(s) || (s ?? "").EndsWith("ml", StringComparison.OrdinalIgnoreCase)).ToList()), q.Sizes);
+                        CheckList("Notes", "notes", Visible(f.Notes, q.Notes), v => Picked(q.Notes, v), shown: 8, searchable: true);
+                    }
+                }
+
+                <noscript><button type="submit" class="btn btn-primary btn-block">Apply filters</button></noscript>
+                @if (Model.HasFilters)
+                {
+                    <a class="btn btn-ghost btn-block" href="/shop">Clear filters</a>
+                }
+            </div>
+        </details>
+    </form>
+
+        <section class="shop-results">
+            <div class="results-bar">
+                @if (Model.ActiveFilters.Count > 0)
+                {
+                    <div class="active-filters" aria-label="Active filters">
+                        @foreach (var chip in Model.ActiveFilters)
+                        {
+                            <a class="pill-filter" href="@chip.RemoveUrl" title="Remove this filter">@chip.Label <span aria-hidden="true">✕</span></a>
+                        }
+                        @if (Model.ActiveFilters.Count > 1)
+                        {
+                            <a class="clear-all" href="/shop@(string.IsNullOrWhiteSpace(q.Sort) ? "" : "?sort=" + Uri.EscapeDataString(q.Sort))">Clear all</a>
+                        }
+                    </div>
+                }
+                <label class="sort">
+                    <span>Sort by</span>
+                    <select name="sort" form="shop-filters" data-auto-submit-select>
+                        <option value="newest" selected="@(sort == "newest")">Newest</option>
+                        <option value="popular" selected="@(sort == "popular")">Most popular</option>
+                        <option value="price_asc" selected="@(sort == "price_asc")">Price: low to high</option>
+                        <option value="price_desc" selected="@(sort == "price_desc")">Price: high to low</option>
+                        <option value="name" selected="@(sort == "name")">Name</option>
+                    </select>
+                </label>
+            </div>
+
+            @if (Model.Error is not null)
+            {
+                <p class="alert alert-error">@Model.Error</p>
+            }
+
+            @if (r.Items.Count == 0)
+            {
+                <div class="empty">
+                    <p>No products match these filters.</p>
+                    <a class="btn btn-outline" href="/shop">Clear filters</a>
+                </div>
+            }
+            else
+            {
+                <div class="product-grid grid-3">
+                    @foreach (var p in r.Items)
+                    {
+                        <partial name="_ProductCard" model="new ProductCardViewModel(p, Model.Wishlist.Contains(p.Id))" />
+                    }
+                </div>
+
+                @if (r.TotalPages > 1)
+                {
+                    <nav class="pager shop-pager" aria-label="Pages">
+                        @if (r.HasPreviousPage) { <a class="btn btn-ghost btn-sm" href="@PageUrl(r.Page - 1)">← Previous</a> }
+                        @for (var i = Math.Max(1, r.Page - 2); i <= Math.Min(r.TotalPages, r.Page + 2); i++)
+                        {
+                            if (i == r.Page) { <span class="page-num current" aria-current="page">@i</span> }
+                            else { <a class="page-num" href="@PageUrl(i)">@i</a> }
+                        }
+                        @if (r.HasNextPage) { <a class="btn btn-ghost btn-sm" href="@PageUrl(r.Page + 1)">Next →</a> }
+                    </nav>
+                }
+            }
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/shop.js" asp-append-version="true"></script>
+}

@@ -81,8 +81,8 @@ public class OrderService : IOrderService
                 ProductName = product.Name,
                 VariantLabel = variant.Label,
                 Quantity = quantity,
-                UnitPrice = product.Price,
-                SubTotal = product.Price * quantity
+                UnitPrice = variant.Price ?? product.Price,   // a variant can have its own price
+                SubTotal = (variant.Price ?? product.Price) * quantity
             });
         }
 

@@ -1,0 +1,58 @@
+﻿@* Frame of every /Manage page: the site header (from the main layout), a side menu and the page.
+   Each menu entry shows only if the user has its permission. *@
+@{
+    Layout = "/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = (ViewData["Title"] as string ?? "Manage") + " · Manage";
+    ViewData["HideFooter"] = true;
+    var controller = ViewContext.RouteData.Values["controller"] as string;
+    var canProducts = ManagePolicies.HasAny(User, ManagePolicies.ProductPermissions);
+    var canCategories = ManagePolicies.HasAny(User, Permissions.Categories.Manage);
+    var canBrands = ManagePolicies.HasAny(User, Permissions.Brands.Manage);
+    var success = TempData["ManageSuccess"] as string;
+    var error = TempData["ManageError"] as string;
+}
+
+<div class="manage">
+    <aside class="manage-nav" aria-label="Management menu">
+        <p class="manage-nav-title">Manage</p>
+        @if (canProducts)
+        {
+            <a class="@(controller == "Products" ? "active" : "")" asp-area="Manage" asp-controller="Products" asp-action="Index">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7 12 3 4 7v10l8 4 8-4z"/><path d="m4 7 8 4 8-4M12 11v10"/></svg>
+                Products
+            </a>
+        }
+        @if (canCategories)
+        {
+            <a class="@(controller == "Categories" ? "active" : "")" asp-area="Manage" asp-controller="Categories" asp-action="Index">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                Categories
+            </a>
+        }
+        @if (canBrands)
+        {
+            <a class="@(controller == "Brands" ? "active" : "")" asp-area="Manage" asp-controller="Brands" asp-action="Index">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
+                Brands
+            </a>
+        }
+        <a class="manage-nav-back" asp-area="" asp-controller="Home" asp-action="Index">← Back to the shop</a>
+    </aside>
+
+    <section class="manage-main">
+        @if (!string.IsNullOrEmpty(success))
+        {
+            <div class="flash flash-success" role="status">@success</div>
+        }
+        @if (!string.IsNullOrEmpty(error))
+        {
+            <div class="flash flash-error" role="alert">@error</div>
+        }
+        @RenderBody()
+    </section>
+</div>
+
+@section Scripts {
+    @await RenderSectionAsync("Scripts", required: false)
+    <script src="~/js/manage.js" asp-append-version="true"></script>
+}
