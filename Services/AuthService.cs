@@ -15,6 +15,8 @@ public interface IAuthService
     Task<ServiceResult> VerifyEmailAsync(VerifyEmailDto dto);
     Task<ServiceResult> ResendVerificationAsync(ResendVerificationDto dto);
     Task<ServiceResult<AuthTokensDto>> LoginAsync(LoginDto dto);
+    // When the account is locked right now: the moment it unlocks (UTC), for the login page's countdown. Otherwise null.
+    Task<DateTimeOffset?> GetLockoutEndAsync(string email);
     Task<ServiceResult<AuthTokensDto>> RefreshAsync(string? rawRefreshToken);
     Task<ServiceResult> LogoutAsync(string? rawRefreshToken);
     Task<ServiceResult> LogoutAllAsync(Guid userId);
@@ -439,6 +441,12 @@ public class AuthService : IAuthService
             return false;
         }
     }
+    public async Task<DateTimeOffset?> GetLockoutEndAsync(string email)
+    {
+        var user = await _userManager.FindByEmailAsync(email);
+        return user is not null && IsLockedOut(user, out _) ? user.LockoutEnd : null;
+    }
+
     private static bool IsLockedOut(User user, out int minutesLeft)
     {
         minutesLeft = 0;

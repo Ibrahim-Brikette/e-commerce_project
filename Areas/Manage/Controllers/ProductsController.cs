@@ -39,7 +39,7 @@ public class ProductsController : ManageControllerBase
     [Authorize(Policy = ManagePolicies.Products)]
     public async Task<IActionResult> Index([FromQuery] ManageProductQuery query)
     {
-        query.PageSize = 20;
+        query.PageSize = 10;
         return View(new ProductListViewModel
         {
             Query = query,
@@ -311,8 +311,11 @@ public class ProductsController : ManageControllerBase
         }
         else if (type == ProductType.Fragrance)
         {
-            if (string.IsNullOrWhiteSpace(f.FragranceFamily) || !CatalogLists.FragranceFamilies.Contains(f.FragranceFamily))
-                ModelState.AddModelError(Key(nameof(f.FragranceFamily)), "Choose a fragrance family.");
+            f.FragranceFamilies = f.FragranceFamilies.Where(CatalogLists.FragranceFamilies.Contains).Distinct().ToList();
+            if (f.FragranceFamilies.Count == 0)
+                ModelState.AddModelError(Key(nameof(f.FragranceFamilies)), "Tick at least one fragrance family.");
+            else if (f.FragranceFamilies.Count > CatalogLists.MaxFragranceFamilies)
+                ModelState.AddModelError(Key(nameof(f.FragranceFamilies)), $"Tick at most {CatalogLists.MaxFragranceFamilies} fragrance families.");
             if (string.IsNullOrWhiteSpace(f.TopNotes))
                 ModelState.AddModelError(Key(nameof(f.TopNotes)), "Top notes are required for a fragrance.");
             if (!string.IsNullOrWhiteSpace(f.Concentration) && !CatalogLists.Concentrations.Contains(f.Concentration))
@@ -348,7 +351,7 @@ public class ProductsController : ManageControllerBase
         new(f.Material!.Trim(), Clean(f.Fit));
 
     private static FragranceDetailsDto? FragranceOf(ProductFormViewModel f) =>
-        new(f.FragranceFamily!.Trim(), Notes(f.TopNotes)!, Notes(f.MiddleNotes), Notes(f.BaseNotes),
+        new(string.Join(", ", f.FragranceFamilies), Notes(f.TopNotes)!, Notes(f.MiddleNotes), Notes(f.BaseNotes),
             Clean(f.Concentration), string.Join(", ", f.Seasons));
 
     // "rose ,  jasmine,," -> "rose, jasmine"
@@ -370,7 +373,7 @@ public class ProductsController : ManageControllerBase
         IsActive = p.IsActive,
         Material = p.ClothingDetails?.Material,
         Fit = p.ClothingDetails?.Fit,
-        FragranceFamily = p.FragranceDetails?.FragranceFamily,
+        FragranceFamilies = CatalogLists.SplitList(p.FragranceDetails?.FragranceFamily).ToList(),
         TopNotes = p.FragranceDetails?.TopNotes,
         MiddleNotes = p.FragranceDetails?.MiddleNotes,
         BaseNotes = p.FragranceDetails?.BaseNotes,

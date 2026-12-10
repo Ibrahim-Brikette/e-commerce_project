@@ -53,6 +53,11 @@ public class LoginViewModel
 
     // Set by the controller when the account is not verified yet: shows a "resend the link" shortcut
     public bool ShowResendLink { get; set; }
+
+    // Set by the controller when the account is locked (HTTP 423): the message and the unlock time,
+    // so the page can count down ("Try again in 4:12") and keep the button off until then
+    public string? LockMessage { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
 }
 
 public class RegisterViewModel : IValidatableObject

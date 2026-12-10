@@ -66,3 +66,31 @@
         });
     });
 })();
+
+// Login page: countdown while the account is locked after too many failed attempts.
+// The button stays off until the unlock time, then the box turns green. The server checks the lock again anyway.
+(function () {
+    "use strict";
+    var box = document.querySelector("[data-lockout]");
+    if (!box) return;
+    var until = Date.parse(box.getAttribute("data-until") || "");
+    var left = box.querySelector("[data-lockout-left]");
+    var form = box.closest("form");
+    var button = form ? form.querySelector("button[type=submit]") : null;
+    if (!until || !left) return;
+
+    function tick() {
+        var ms = until - Date.now();
+        if (ms > 0) {
+            var s = Math.ceil(ms / 1000);
+            left.textContent = Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+            return;
+        }
+        clearInterval(timer);
+        box.className = "alert alert-success lockout";
+        box.textContent = "Your account is unlocked. You can log in again now.";
+        if (button) button.disabled = false;
+    }
+    var timer = setInterval(tick, 1000);
+    tick();
+})();

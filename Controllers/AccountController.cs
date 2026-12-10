@@ -63,7 +63,17 @@ public class AccountController : Controller
             // 403 "verify your email" (only said to someone who knows the password): offer a new link
             model.ShowResendLink = result.StatusCode == StatusCodes.Status403Forbidden
                                    && result.Message.Contains("verify", StringComparison.OrdinalIgnoreCase);
-            ModelState.AddModelError(string.Empty, result.Message);
+            // 423 locked: the page shows its own box with a countdown to the unlock time
+            if (result.StatusCode == StatusCodes.Status423Locked
+                && await _auth.GetLockoutEndAsync(model.Email) is { } lockedUntil)
+            {
+                model.LockMessage = result.Message;
+                model.LockedUntil = lockedUntil;
+            }
+            else
+            {
+                ModelState.AddModelError(string.Empty, result.Message);
+            }
             model.Password = string.Empty;
             return View(model);
         }

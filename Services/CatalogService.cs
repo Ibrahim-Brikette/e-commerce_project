@@ -179,13 +179,17 @@ public class CatalogService : ICatalogService
         }
 
         // Detail filters: case-insensitive; several values of one filter = any of them
-        if (skip != FilterGroup.Family && Lower(q.FragranceFamily) is { } families)
-            products = products.Where(p => p.FragranceDetails != null && families.Contains(p.FragranceDetails.FragranceFamily.ToLower()));
+        // Families are a comma-separated list too ("Woody, Floral"): match one whole item, like seasons
+        if (skip != FilterGroup.Family && ListItemPattern(q.FragranceFamily) is { } familyPattern)
+            products = products.Where(p => p.FragranceDetails != null
+                                           && Regex.IsMatch(p.FragranceDetails.FragranceFamily, familyPattern, RegexOptions.IgnoreCase));
         if (skip != FilterGroup.Concentration && Lower(q.Concentration) is { } concentrations)
             products = products.Where(p => p.FragranceDetails != null && p.FragranceDetails.Concentration != null
                                            && concentrations.Contains(p.FragranceDetails.Concentration.ToLower()));
-        if (skip != FilterGroup.Material && Lower(q.Material) is { } materials)
-            products = products.Where(p => p.ClothingDetails != null && materials.Contains(p.ClothingDetails.Material.ToLower()));
+        // Materials are blends ("6% viscose / 57% polyester / 37% cotton"): match one whole fibre, with or without its percentage
+        if (skip != FilterGroup.Material && MaterialPattern(q.Material) is { } materialPattern)
+            products = products.Where(p => p.ClothingDetails != null
+                                           && Regex.IsMatch(p.ClothingDetails.Material, materialPattern, RegexOptions.IgnoreCase));
         if (skip != FilterGroup.Fit && Lower(q.Fit) is { } fits)
             products = products.Where(p => p.ClothingDetails != null && p.ClothingDetails.Fit != null
                                            && fits.Contains(p.ClothingDetails.Fit.ToLower()));
@@ -219,6 +223,19 @@ public class CatalogService : ICatalogService
         static string Escape(string value) =>
             string.Concat(value.Select(c => char.IsLetterOrDigit(c) ? c.ToString() : "\\" + c));
         return @"(^|,)\s*(" + string.Join("|", items.Select(Escape)) + @")\s*(,|$)";
+    }
+
+    // ["Cotton", "Viscose"] -> (^|[/+,])\s*(\d+([.,]\d+)?\s*%\s*)?(Cotton|Viscose)(\s*\d+([.,]\d+)?\s*%)?\s*([/+,]|$)
+    // one whole fibre of a blend: "Cotton" matches "37% cotton" and "cotton 37%", not "Organic cotton".
+    // Every character that is not a letter or digit is escaped, so user input can never change the expression.
+    private static string? MaterialPattern(List<string>? values)
+    {
+        var items = values?.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()).Distinct().Take(20).ToList();
+        if (items is not { Count: > 0 }) return null;
+        static string Escape(string value) =>
+            string.Concat(value.Select(c => char.IsLetterOrDigit(c) ? c.ToString() : "\\" + c));
+        const string percent = @"[0-9]+([.,][0-9]+)?\s*%";
+        return @"(^|[/+,])\s*(" + percent + @"\s*)?(" + string.Join("|", items.Select(Escape)) + @")(\s*" + percent + @")?\s*([/+,]|$)";
     }
 
     // ---------------------------------------------------------------- facets (shop filter panel)
@@ -277,8 +294,14 @@ public class CatalogService : ICatalogService
             return Options(values!);
         }
         var fits = await CountText(FilterGroup.Fit, p => p.ClothingDetails != null ? p.ClothingDetails.Fit : null);
-        var materials = await CountText(FilterGroup.Material, p => p.ClothingDetails != null ? p.ClothingDetails.Material : null);
-        var families = await CountText(FilterGroup.Family, p => p.FragranceDetails != null ? p.FragranceDetails.FragranceFamily : null);
+        // Materials: split each blend into fibres, count each fibre once per product
+        var materialTexts = await Except(FilterGroup.Material)
+            .Where(p => p.ClothingDetails != null).Select(p => p.ClothingDetails!.Material).ToListAsync();
+        var materials = Options(materialTexts.SelectMany(t => CatalogLists.SplitMaterial(t)));
+        // Families: split the comma-separated text, count each family once per product
+        var familyTexts = await Except(FilterGroup.Family)
+            .Where(p => p.FragranceDetails != null).Select(p => p.FragranceDetails!.FragranceFamily).ToListAsync();
+        var families = Options(familyTexts.SelectMany(t => CatalogLists.SplitList(t).Distinct(StringComparer.OrdinalIgnoreCase)));
         var concentrations = await CountText(FilterGroup.Concentration, p => p.FragranceDetails != null ? p.FragranceDetails.Concentration : null);
 
         // Seasons and notes: split the comma-separated text, count each item once per product
@@ -375,9 +398,8 @@ public class CatalogService : ICatalogService
         var fragrances = _db.FragranceDetails.AsNoTracking().Where(f => f.Product!.IsActive);
         var clothing = _db.ClothingDetails.AsNoTracking().Where(c => c.Product!.IsActive);
 
-        var families = await fragrances.GroupBy(f => f.FragranceFamily)
-            .OrderBy(g => g.Key)
-            .Select(g => new FilterOptionDto(g.Key, g.Key, g.Count())).ToListAsync();
+        var families = Options((await fragrances.Select(f => f.FragranceFamily).ToListAsync())
+            .SelectMany(t => CatalogLists.SplitList(t).Distinct(StringComparer.OrdinalIgnoreCase)));
         var concentrations = await fragrances.Where(f => f.Concentration != null && f.Concentration != "")
             .GroupBy(f => f.Concentration!)
             .OrderBy(g => g.Key)
@@ -388,9 +410,9 @@ public class CatalogService : ICatalogService
             .OrderBy(o => SeasonRank(o.Value)).ToList();
         var notes = Options((await fragrances.Select(f => f.TopNotes + "," + (f.MiddleNotes ?? "") + "," + (f.BaseNotes ?? "")).ToListAsync())
                 .SelectMany(t => CatalogLists.SplitList(t).Distinct(StringComparer.OrdinalIgnoreCase)));
-        var materials = await clothing.GroupBy(c => c.Material)
-            .OrderBy(g => g.Key)
-            .Select(g => new FilterOptionDto(g.Key, g.Key, g.Count())).ToListAsync();
+        // Materials are blends: one option per fibre
+        var materials = Options((await clothing.Select(c => c.Material).ToListAsync())
+            .SelectMany(t => CatalogLists.SplitMaterial(t)));
         var fits = await clothing.Where(c => c.Fit != null && c.Fit != "")
             .GroupBy(c => c.Fit!)
             .OrderBy(g => g.Key)

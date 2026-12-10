@@ -1,4 +1,4 @@
-using e_commerce.Models.Data;
+﻿using e_commerce.Models.Data;
 using e_commerce.Models.DTOs.Auth;
 using e_commerce.Models.Entities;
 using e_commerce.Repositories;
@@ -152,6 +152,13 @@ builder.Services.AddScoped<IPaymentService, PaymentService>();
 // Every 5 minutes: unpaid card orders whose payment page expired are cancelled and their stock comes back
 builder.Services.AddHostedService<StripePaymentSweeper>();
 
+// Stock holds at checkout (5 minutes) and live stock news in the browser (SignalR hub at /hubs/stock)
+builder.Services.AddSignalR();
+builder.Services.AddScoped<IStockNotifier, StockNotifier>();
+builder.Services.AddScoped<IStockHoldService, StockHoldService>();
+// Every 15 seconds: expired holds are removed and the people watching those products are told, live
+builder.Services.AddHostedService<StockHoldSweeper>();
+
 // 5. Rate Limiter for public auth endpoints
 builder.Services.AddRateLimiter(options =>
 {
@@ -239,6 +246,7 @@ app.UseStaticFiles();
 
 app.MapStaticAssets();
 app.MapControllers(); // Required for [Route("api/...")] controllers
+app.MapHub<e_commerce.Hubs.StockHub>("/hubs/stock");   // live stock news (product page, checkout)
 
 // Management pages: /Manage/{controller}/{action}/{id?} (Areas/Manage), protected by permissions
 app.MapControllerRoute(

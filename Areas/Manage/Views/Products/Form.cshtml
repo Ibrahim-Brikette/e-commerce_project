@@ -128,7 +128,8 @@
                 <div class="field-row">
                     <div class="field">
                         <label asp-for="Form.Material"></label>
-                        <input asp-for="Form.Material" type="text" maxlength="200" placeholder="e.g. 100% cotton" />
+                        <input asp-for="Form.Material" type="text" maxlength="200" placeholder="e.g. 60% cotton / 40% polyester" />
+                        <span class="field-help">Separate the fibres with / : each fibre becomes its own option in the shop's Material filter.</span>
                         <span asp-validation-for="Form.Material" class="field-error"></span>
                     </div>
                     <div class="field">
@@ -149,18 +150,22 @@
         <section class="panel" data-section="fragrance">
             <h2 class="panel-title">Fragrance details</h2>
             <div class="form">
-                <div class="field-row">
-                    <div class="field">
-                        <label asp-for="Form.FragranceFamily"></label>
-                        <select asp-for="Form.FragranceFamily">
-                            <option value="">Choose…</option>
-                            @foreach (var fam in CatalogLists.FragranceFamilies)
-                            {
-                                <option value="@fam" selected="@(fam == f.FragranceFamily)">@fam</option>
-                            }
-                        </select>
-                        <span asp-validation-for="Form.FragranceFamily" class="field-error"></span>
+                <fieldset class="field">
+                    <legend>Fragrance family</legend>
+                    <div class="chip-checks">
+                        @foreach (var fam in CatalogLists.FragranceFamilies)
+                        {
+                            <label class="chip-check">
+                                <input type="checkbox" name="Form.FragranceFamilies" value="@fam" checked="@f.FragranceFamilies.Contains(fam)" />
+                                <span>@fam</span>
+                            </label>
+                        }
                     </div>
+                    <span class="field-help">Tick 1 to @CatalogLists.MaxFragranceFamilies families.</span>
+                    <span asp-validation-for="Form.FragranceFamilies" class="field-error"></span>
+                </fieldset>
+
+                <div class="field-row">
                     <div class="field">
                         <label asp-for="Form.Concentration"></label>
                         <select asp-for="Form.Concentration">

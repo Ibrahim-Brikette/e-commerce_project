@@ -1,4 +1,5 @@
 using e_commerce.Exceptions;
+using e_commerce.Infrastructure;
 using e_commerce.Models.Data;
 using e_commerce.Models.DTOs;
 using e_commerce.Models.Entities;
@@ -236,7 +237,7 @@ public class ProductService : IProductService
         else
         {
             var f = product.FragranceDetails;
-            f.FragranceFamily = d.FragranceFamily.Trim();
+            f.FragranceFamily = CatalogLists.NormalizeFamilies(d.FragranceFamily);
             f.TopNotes = d.TopNotes.Trim();
             f.MiddleNotes = Clean(d.MiddleNotes);
             f.BaseNotes = Clean(d.BaseNotes);
@@ -324,7 +325,7 @@ public class ProductService : IProductService
 
     private static FragranceDetails ToEntity(FragranceDetailsDto d) => new()
     {
-        FragranceFamily = d.FragranceFamily.Trim(),
+        FragranceFamily = CatalogLists.NormalizeFamilies(d.FragranceFamily),
         TopNotes = d.TopNotes.Trim(),
         MiddleNotes = Clean(d.MiddleNotes),
         BaseNotes = Clean(d.BaseNotes),

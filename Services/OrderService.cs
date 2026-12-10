@@ -14,19 +14,22 @@ public class OrderService : IOrderService
     private readonly IRepository<CartItem> _cartItems;
     private readonly IRepository<Adress> _addresses;
     private readonly AppDbContext _db;
+    private readonly IStockNotifier _notifier;
 
     public OrderService(IOrderRepository orders, ICartRepository carts,
-        IRepository<CartItem> cartItems, IRepository<Adress> addresses, AppDbContext db)
+        IRepository<CartItem> cartItems, IRepository<Adress> addresses, AppDbContext db, IStockNotifier notifier)
     {
         _orders = orders;
         _carts = carts;
         _cartItems = cartItems;
         _addresses = addresses;
         _db = db;
+        _notifier = notifier;
     }
 
     // Places an order from the cart in ONE database transaction:
-    //   1. reduce the stock of every variant (fails if one does not have enough)
+    //   1. reduce the stock of every variant (fails if one does not have enough, counting the units
+    //      other customers hold at checkout: see StockHoldService)
     //   2. create the order with a copy of the shipping address and of each product's name / variant / price
     //   3. empty the cart
     // If anything fails, nothing is saved and no stock is taken.
@@ -57,7 +60,8 @@ public class OrderService : IOrderService
             PaymentMethod = paymentMethod
         };
 
-        foreach (var item in cart.CartItems)
+        // Variants are always locked in the same order (by id), like StockHoldService, so two orders never block each other forever
+        foreach (var item in cart.CartItems.OrderBy(i => i.ProductVariantId))
         {
             var variant = item.ProductVariant
                 ?? throw new BusinessRuleException("A product in your cart no longer exists.");
@@ -65,11 +69,16 @@ public class OrderService : IOrderService
             if (!variant.IsActive || !product.IsActive)
                 throw new BusinessRuleException($"{product.Name} ({variant.Label}) is no longer available.");
 
-            // Atomic: "take N units only if at least N are left". Two customers buying the last
-            // unit at the same time cannot both succeed.
+            // The variant's row is locked, then: "take N units only if at least N are left once other customers'
+            // holds are counted". Two customers buying the last unit at the same time cannot both succeed.
             var quantity = item.Quantity;
+            var stock = await OrderStock.LockAsync(_db, variant.Id) ?? 0;
+            var heldByOthers = await OrderStock.HeldByOthersAsync(_db, variant.Id, userId);
+            if (stock >= quantity && stock - heldByOthers < quantity)
+                throw new BusinessRuleException($"Another customer is completing the purchase of {product.Name} ({variant.Label}). "
+                    + $"If they don't buy it, it will be available again within {StockHoldService.HoldMinutes} minutes.");
             var updated = await _db.ProductVariants
-                .Where(v => v.Id == variant.Id && v.Stock >= quantity)
+                .Where(v => v.Id == variant.Id && v.Stock - heldByOthers >= quantity)
                 .ExecuteUpdateAsync(s => s.SetProperty(v => v.Stock, v => v.Stock - quantity));
             if (updated == 0)
                 throw new BusinessRuleException($"Not enough stock for {product.Name} ({variant.Label}).");
@@ -93,8 +102,12 @@ public class OrderService : IOrderService
             _cartItems.Delete(item);
         cart.UpdatedAt = DateTime.UtcNow;
 
+        // My checkout holds end: the units are now taken for good by the order
+        await _db.StockHolds.Where(h => h.UserId == userId).ExecuteDeleteAsync();
+
         await _orders.SaveAsync();
         await transaction.CommitAsync();
+        await _notifier.NotifyAsync(order.OrderItems.Select(i => i.ProductVariantId));
         return order;
     }
 
@@ -123,6 +136,7 @@ public class OrderService : IOrderService
         await OrderStock.RestockAsync(_db, order);
         await _orders.SaveAsync();
         await transaction.CommitAsync();
+        await _notifier.NotifyAsync(order.OrderItems.Select(i => i.ProductVariantId));   // back in stock, live
         return true;
     }
 
@@ -223,6 +237,8 @@ public class OrderService : IOrderService
         }
         await _orders.SaveAsync();
         await transaction.CommitAsync();
+        if (newStatus == OrderStatus.Cancelled)
+            await _notifier.NotifyAsync(order.OrderItems.Select(i => i.ProductVariantId));   // back in stock, live
         return true;
     }
 

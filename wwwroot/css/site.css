@@ -1,4 +1,4 @@
-/* =====================================================================
+﻿/* =====================================================================
    Site styles (plain CSS, no framework)
    1. Design tokens   2. Base   3. Layout (header, footer)   4. Buttons
    5. Forms           6. Account pages   7. Home   8. Small screens
@@ -944,3 +944,25 @@ a.stat:hover { border-color: #b5b5b5; box-shadow: var(--shadow); }
     .report-cards .stat-value { font-size: 17px; }
     .report-cards .stat-label { font-size: 11px; }
 }
+
+/* ============================================================
+   17. Stock holds: "reserved for you for 4:12" at checkout,
+       "another customer is buying it" on the product page and checkout
+   ============================================================ */
+.stock-held { color: #8a5a00; font-weight: 600; }
+.hold-banner { margin: 14px 0; padding: 12px 14px; border-radius: 10px; background: #f6f1e8; border: 1px solid #e6d9c2; font-size: 14px; line-height: 1.45; }
+.hold-banner.is-blocked { background: #fff6e5; border-color: #f0d08a; }
+.hold-banner.is-ended { background: #f4f4f4; border-color: #dddddd; }
+.hold-banner .btn { display: inline-block; margin-top: 8px; }
+.hold-note { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.35; }
+.hold-note.is-blocked { color: #8a5a00; }
+.hold-note.is-free { color: #2e7d32; font-weight: 600; }
+.hold-note.is-sold { color: var(--error); font-weight: 600; }
+
+/* ============================================================
+   18. Login: locked account countdown
+   ============================================================ */
+.alert-success { background: var(--success-bg); color: var(--success); border: 1px solid #bfe3cf; }
+.lockout p { margin: 0; }
+.lockout-timer { margin-top: 6px !important; font-weight: 600; }
+.lockout-timer strong { font-variant-numeric: tabular-nums; font-size: 16px; }

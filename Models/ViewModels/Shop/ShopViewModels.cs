@@ -1,4 +1,4 @@
-using e_commerce.Models.DTOs;
+﻿using e_commerce.Models.DTOs;
 
 namespace e_commerce.Models.ViewModels.Shop;
 
@@ -40,6 +40,7 @@ public class ProductPageViewModel
 {
     public ProductDetailsDto Product { get; set; } = null!;
     public List<VariantDto> Variants { get; set; } = new();       // on sale, in a natural size order
+    public Dictionary<Guid, e_commerce.Services.StockState> Stock { get; set; } = new();   // with other customers' checkout holds
     public List<ProductListItemDto> Related { get; set; } = new();
     public HashSet<Guid> Wishlist { get; set; } = new();
     public bool InWishlist { get; set; }

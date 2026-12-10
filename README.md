@@ -1,4 +1,4 @@
-# Maison: e-commerce (ASP.NET Core 10 + PostgreSQL)
+# NiceWear: e-commerce (ASP.NET Core 10 + PostgreSQL)
 
 An online shop for clothing and fragrances:
 - **Shop:** browse, filter, cart without an account, wishlist.
@@ -67,13 +67,13 @@ User-secrets are used when the app runs in **Development** (Visual Studio, `dotn
 | `JwtSettings:AccessTokenExpirationMinutes` | 15 | login token life (renewed automatically) |
 | `JwtSettings:RefreshTokenExpirationDays` | 7 | how long you stay logged in |
 | `EmailSettings:SmtpHost` / `SmtpPort` | `smtp.gmail.com` / 587 | mail server |
-| `EmailSettings:SenderName` | `E-Commerce Store` | sender name in emails |
+| `EmailSettings:SenderName` | `NiceWear` | sender name in emails |
 | `EmailSettings:FrontendBaseUrl` | `https://localhost:7167` | address used in email links: **change it when the site is online** |
 | `Stripe:TndToEurRate` | 0.30 | 1 TND = 0.30 EUR for card payments (prices are TND, Stripe charges EUR) |
 | `Stripe:Currency` | `eur` | currency charged by Stripe |
 | `Stripe:SessionExpiryMinutes` | 30 | an unpaid card order is cancelled after this |
 
-Shop name, contact email (**replace the placeholder `contact@maison.tn`**) and return days are in `Infrastructure/ShopInfo.cs`.
+Shop name, contact email (**replace the placeholder `contact@nicewear.tn`**) and return days are in `Infrastructure/ShopInfo.cs`.
 
 ---
 
