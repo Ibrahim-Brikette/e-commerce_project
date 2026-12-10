@@ -1,4 +1,4 @@
-using e_commerce.Exceptions;
+﻿using e_commerce.Exceptions;
 using e_commerce.Models.Data;
 using e_commerce.Models.DTOs;
 using e_commerce.Models.Entities;
@@ -56,10 +56,12 @@ public class PaymentService : IPaymentService
     private readonly ILogger<PaymentService> _logger;
 
     private readonly IHttpContextAccessor _http;
+    private readonly IStockNotifier _notifier;
 
     public PaymentService(AppDbContext db, IStripeGateway stripe, IOptions<StripeSettings> settings, ILogger<PaymentService> logger,
-        IHttpContextAccessor http)
+        IHttpContextAccessor http, IStockNotifier notifier)
     {
+        _notifier = notifier;
         _db = db;
         _stripe = stripe;
         _settings = settings.Value;
@@ -372,6 +374,7 @@ public class PaymentService : IPaymentService
         await OrderStock.RestockAsync(_db, order);
         await _db.SaveChangesAsync();
         await transaction.CommitAsync();
+        await _notifier.NotifyAsync(order.OrderItems.Select(i => i.ProductVariantId));   // back in stock, live
 
         _logger.LogInformation("Order {OrderId} cancelled and restocked: {Reason}", order.Id, reason);
         return true;

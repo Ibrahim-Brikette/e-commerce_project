@@ -62,4 +62,9 @@ public class CheckoutViewModel
     public ChargeQuoteDto? CardQuote { get; set; }     // what a card payment costs in EUR
     public string? Phone { get; set; }                 // the courier calls this number
     public string? Email { get; set; }
+
+    // Stock holds taken when the page opened (StockHoldService): per variant, reserved for me or blocked by someone else
+    public Dictionary<Guid, CheckoutHold> Holds { get; set; } = new();
+    public bool BlockedByOtherCustomer => Holds.Values.Any(h => !h.Reserved);
+    public DateTime? ReservedUntil => Holds.Values.Where(h => h.Reserved).Select(h => h.MyUntil).Min();
 }

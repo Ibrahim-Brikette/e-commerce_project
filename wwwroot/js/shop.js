@@ -1,4 +1,4 @@
-// Shop pages (plain JavaScript). Every page still works without it: filters have an "Apply" button,
+﻿// Shop pages (plain JavaScript). Every page still works without it: filters have an "Apply" button,
 // the product page has a plain list of options, and the cart has "Update" buttons.
 (function () {
     "use strict";
@@ -83,6 +83,7 @@
     });
 
     // 4. Product page: choose the size / colour / bottle with buttons instead of the plain list
+    var rerender = null;
     var buy = document.querySelector("form[data-buy-form]");
     var select = buy && buy.querySelector("[data-variant-select]");
     if (buy && select) {
@@ -95,6 +96,7 @@
         var addBtn = buy.querySelector("[data-add-btn]");
         var qty = buy.querySelector("input[name=quantity]");
         var initialPrice = priceBox ? priceBox.innerHTML : "";
+        rerender = update;   // for the live stock news below (functions in a block are not visible outside it)
 
         if (dims.length > 0) {
             buy.querySelector("[data-variant-select-field]").hidden = true;
@@ -157,15 +159,62 @@
                 stockMsg.className = "stock-msg stock-out";
                 addBtn.disabled = true;
             } else {
-                stockMsg.textContent = variant.stock === 0 ? "Out of stock" : variant.stock <= 5 ? "Only " + variant.stock + " left" : "In stock";
-                stockMsg.className = "stock-msg " + (variant.stock === 0 ? "stock-out" : variant.stock <= 5 ? "stock-low" : "stock-ok");
-                addBtn.disabled = variant.stock === 0;
-                if (qty) {
-                    qty.max = String(Math.max(1, Math.min(99, variant.stock)));
-                    if (parseInt(qty.value, 10) > variant.stock) qty.value = String(Math.max(1, variant.stock));
+                showStock(variant);
+                if (qty && free(variant) > 0) {
+                    qty.max = String(Math.max(1, Math.min(99, free(variant))));
+                    if (parseInt(qty.value, 10) > free(variant)) qty.value = String(Math.max(1, free(variant)));
                 }
             }
+            current = complete ? variant : null;
         }
+    }
+
+    // 5. Product page: stock held by customers at checkout (5 minutes), updated live by stock-live.js.
+    //    "free" = stock minus what OTHER customers hold; "mine" is what I hold myself (I am at the checkout in another tab).
+    var current = null;
+    function free(v) { return Math.max(0, v.stock - (v.held || 0)); }
+    function timeLeft(until) {
+        var ms = Date.parse(until || "") - Date.now();
+        if (!(ms > 0)) return "a moment";
+        var s = Math.ceil(ms / 1000);
+        return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
+    }
+    function showStock(v) {
+        if (!stockMsg || !addBtn) return;
+        if (v.stock > 0 && free(v) === 0) {
+            stockMsg.innerHTML = "Another customer is completing the purchase of " + (v.stock === 1 ? "the last one" : "the last ones")
+                + ". Please wait: free again in <strong>" + timeLeft(v.until) + "</strong> if they don't buy it.";
+            stockMsg.className = "stock-msg stock-held";
+            addBtn.disabled = true;
+            return;
+        }
+        var n = free(v);
+        stockMsg.textContent = v.stock === 0 ? "Out of stock" : n <= 5 ? "Only " + n + " left" : "In stock";
+        stockMsg.className = "stock-msg " + (v.stock === 0 ? "stock-out" : n <= 5 ? "stock-low" : "stock-ok");
+        addBtn.disabled = v.stock === 0;
+    }
+    if (buy) {
+        var all = JSON.parse(buy.getAttribute("data-variants") || "[]");
+        var list = typeof variants !== "undefined" ? variants : all;   // the picker's own list when it exists
+        var stockMsg = stockMsg || buy.querySelector("[data-stock-msg]");
+        var addBtn = addBtn || buy.querySelector("[data-add-btn]");
+        if (!select && list.length === 1) current = list[0];          // a product with a single variant
+        var refresh = function () {
+            if (rerender && dims && dims.length > 0) rerender();
+            else if (current) showStock(current);
+        };
+        document.addEventListener("nicewear:stock", function (e) {
+            var d = e.detail;
+            list.forEach(function (v) {
+                if (v.id !== d.variantId) return;
+                v.stock = d.stock;
+                v.held = Math.max(0, d.held - (v.mine || 0));
+                v.until = d.heldUntil;
+            });
+            refresh();
+        });
+        // the "free again in 3:12" countdown
+        setInterval(function () { if (current && current.stock > 0 && free(current) === 0) showStock(current); }, 1000);
     }
     // 6. Checkout: the new-address fields open only when "A new address" is chosen;
     //    the card choice shows the euro amount and changes the button text
@@ -184,6 +233,58 @@
                 submit.textContent = submit.getAttribute(card ? "data-place-label-card" : "data-place-label-cash");
             }
         };
+        // 7. Stock holds: my items are reserved for 5 minutes (countdown); lines another customer is buying update live
+        var mmss = function (ms) { var s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); };
+        var timerBox = checkout.querySelector("[data-hold-timer]");
+        if (timerBox) {
+            var mineUntil = Date.parse(timerBox.getAttribute("data-until") || "");
+            var leftBox = timerBox.querySelector("[data-hold-left]");
+            var tick = function () {
+                var ms = mineUntil - Date.now();
+                if (ms > 0) { leftBox.textContent = mmss(ms); return; }
+                clearInterval(timer);
+                timerBox.classList.add("is-ended");
+                timerBox.innerHTML = "Your reservation has ended. Place your order now if your items are still available, or <a href=\"/checkout\">reserve them again</a>.";
+            };
+            var timer = setInterval(tick, 1000);
+            tick();
+        }
+        var blocked = checkout.querySelectorAll("[data-hold-line]");
+        if (blocked.length) {
+            var retry = checkout.querySelector("[data-hold-retry]");
+            var tickBlocked = function () {
+                blocked.forEach(function (line) {
+                    var left = line.querySelector("[data-hold-left]");
+                    var until = Date.parse(line.getAttribute("data-until") || "");
+                    if (left) left.textContent = until > Date.now() ? mmss(until - Date.now()) : "a moment";
+                });
+            };
+            setInterval(tickBlocked, 1000);
+            tickBlocked();
+            document.addEventListener("nicewear:stock", function (e) {
+                var d = e.detail;
+                blocked.forEach(function (line) {
+                    if (line.getAttribute("data-hold-line") !== d.variantId) return;
+                    var want = parseInt(line.getAttribute("data-hold-qty"), 10) || 1;
+                    if (d.stock < want) {
+                        line.setAttribute("data-state", "sold");
+                        line.className = "hold-note is-sold";
+                        line.innerHTML = "Sold out: another customer bought it. <a href=\"/cart\">Update your cart</a>";
+                    } else if (d.stock - d.held >= want) {
+                        line.setAttribute("data-state", "free");
+                        line.className = "hold-note is-free";
+                        line.textContent = "Available again.";
+                    } else {
+                        line.setAttribute("data-until", d.heldUntil || "");
+                    }
+                });
+                var allFree = Array.prototype.every.call(blocked, function (l) { return l.getAttribute("data-state") === "free"; });
+                if (retry) retry.hidden = !allFree;
+            });
+            // Opening the checkout again takes the hold for me (a plain reload could re-send the form)
+            if (retry) retry.addEventListener("click", function () { window.location.href = "/checkout"; });
+        }
+
         checkout.querySelectorAll("[data-address-choice]").forEach(function (r) { r.addEventListener("change", showAddress); });
         checkout.querySelectorAll("[data-pay-choice]").forEach(function (r) { r.addEventListener("change", showPayment); });
         showAddress();

@@ -141,6 +141,22 @@ namespace e_commerce.Models.Data
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+            // Stock holds (5-minute reservations at checkout): one per customer and variant,
+            // counted per variant on every checkout and cleaned up by expiry time
+            modelBuilder.Entity<StockHold>(entity =>
+            {
+                entity.HasIndex(h => new { h.ProductVariantId, h.UserId }).IsUnique();
+                entity.HasIndex(h => h.ExpiresAt);
+                entity.HasOne(h => h.ProductVariant)
+                    .WithMany()
+                    .HasForeignKey(h => h.ProductVariantId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne<User>()
+                    .WithMany()
+                    .HasForeignKey(h => h.UserId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
             modelBuilder.Entity<UserActionToken>(entity =>
             {
                 entity.HasKey(t => t.Id);
@@ -174,6 +190,7 @@ namespace e_commerce.Models.Data
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
         public DbSet<UserActionToken> UserActionTokens => Set<UserActionToken>();
+        public DbSet<StockHold> StockHolds => Set<StockHold>();
 
 
     }

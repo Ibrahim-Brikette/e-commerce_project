@@ -5,6 +5,9 @@
     var countryOptions = Countries.All.OrderBy(c => c.Code == "TN" ? 0 : 1).ThenBy(c => c.Name)
         .Select(c => new SelectListItem(c.Name, c.Name, c.Name == form.Country));
     var newSelected = form.UsesNewAddress;
+    // Stock holds (5 minutes): which lines are reserved for me, which ones another customer is buying
+    var watchIds = string.Join(",", Model.Holds.Keys);
+    string Iso(DateTime? utc) => e_commerce.Services.StockHoldService.Iso(utc) ?? "";
 }
 
 <div class="container checkout-page">
@@ -16,7 +19,7 @@
         <a class="small-link" href="/cart">← Back to cart</a>
     </header>
 
-    <form method="post" action="/checkout" class="checkout-layout" data-checkout data-loading-text="Placing your order…" novalidate>
+    <form method="post" action="/checkout" class="checkout-layout" data-checkout data-loading-text="Placing your order…" data-stock-watch="@watchIds" novalidate>
             @Html.AntiForgeryToken()
         <section class="checkout-main">
             <div asp-validation-summary="ModelOnly" class="alert alert-error" role="alert"></div>
@@ -130,11 +133,18 @@
             <ul class="mini-lines">
                 @foreach (var line in Model.Cart.Lines.Where(l => l.Available))
                 {
+                    var hold = Model.Holds.TryGetValue(line.VariantId, out var h) ? h : null;
                     <li>
                         <span class="mini-thumb"><img src="@(line.ImageUrl ?? Url.Content("~/img/placeholder.svg"))" alt="" loading="lazy" /><span class="mini-qty">@line.Quantity</span></span>
                         <span class="mini-info">
                             <span class="mini-name">@line.ProductName</span>
                             @if (line.ShowVariant) { <span class="muted small">@line.VariantLabel</span> }
+                            @if (hold is { Reserved: false })
+                            {
+                                <span class="hold-note is-blocked" data-hold-line="@line.VariantId" data-hold-qty="@line.Quantity" data-until="@Iso(hold.OthersUntil)">
+                                    Another customer is buying this. Free again in <strong data-hold-left>a few minutes</strong> if they don't.
+                                </span>
+                            }
                         </span>
                         <span class="mini-price">@Money.Format(line.LineTotal)</span>
                     </li>
@@ -151,7 +161,22 @@
                     Charged on your card: <strong>@quote.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) EUR</strong>
                 </p>
             }
-            <button type="submit" class="btn btn-primary btn-block" data-place-label-cash="Place order" data-place-label-card="Continue to payment">
+            @if (Model.BlockedByOtherCustomer)
+            {
+                <div class="hold-banner is-blocked" data-hold-blocked role="status">
+                    <strong>Please wait a moment.</strong>
+                    Another customer is completing the purchase of an item in your order. If they don't buy it, it becomes available again
+                    within @e_commerce.Services.StockHoldService.HoldMinutes minutes. This page updates by itself.
+                    <button type="button" class="btn btn-ghost btn-sm" data-hold-retry hidden>It's free again: reserve it now</button>
+                </div>
+            }
+            else if (Model.ReservedUntil is { } until)
+            {
+                <div class="hold-banner" data-hold-timer data-until="@Iso(until)" role="status">
+                    Your items are reserved for you for <strong data-hold-left>@e_commerce.Services.StockHoldService.HoldMinutes:00</strong>.
+                </div>
+            }
+            <button type="submit" class="btn btn-primary btn-block" data-place-label-cash="Place order" data-place-label-card="Continue to payment" disabled="@Model.BlockedByOtherCustomer">
                 @(form.PaymentMethod == PaymentMethod.Stripe && Model.CardAvailable ? "Continue to payment" : "Place order")
             </button>
             <p class="muted small center">By placing your order you accept our <a href="/terms">terms of sale</a>.</p>
@@ -161,4 +186,6 @@
 
 @section Scripts {
     <script src="~/js/shop.js" asp-append-version="true"></script>
+    <script src="~/lib/signalr/signalr.min.js"></script>
+    <script src="~/js/stock-live.js" asp-append-version="true"></script>
 }

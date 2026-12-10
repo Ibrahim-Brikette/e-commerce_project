@@ -10,12 +10,18 @@
     var single = variants.Count == 1 ? variants[0] : null;
     var defaultOnly = single is not null && single.Label == e_commerce.Models.Entities.ProductVariant.DefaultDescription;
 
-    // Data for shop.js: each variant with its size, colour, price and stock
+    // Data for shop.js: each variant with its size, colour, price and stock,
+    // plus the units other customers hold at checkout right now (held, until) and mine (shop.js updates them live)
+    e_commerce.Services.StockState? StateOf(Guid id) => Model.Stock.TryGetValue(id, out var s) ? s : null;
     var variantJson = System.Text.Json.JsonSerializer.Serialize(variants.Select(v => new
     {
         id = v.Id, size = v.Size ?? "", color = v.Color ?? "", label = v.Label,
-        price = Money.Format(v.Price ?? p.Price), stock = v.Stock
+        price = Money.Format(v.Price ?? p.Price), stock = StateOf(v.Id)?.Stock ?? v.Stock,
+        held = StateOf(v.Id)?.HeldByOthers ?? 0, mine = StateOf(v.Id)?.HeldByMe ?? 0,
+        until = e_commerce.Services.StockHoldService.Iso(StateOf(v.Id)?.OthersUntil)
     }));
+    var watchIds = string.Join(",", variants.Select(v => v.Id));
+    var singleHeld = single is not null && StateOf(single.Id) is { HeldByOtherCustomer: true };
     var sizes = variants.Where(v => !string.IsNullOrWhiteSpace(v.Size)).Select(v => v.Size!).Distinct().ToList();
     var colors = variants.Where(v => !string.IsNullOrWhiteSpace(v.Color)).Select(v => v.Color!).Distinct().ToList();
 
@@ -88,7 +94,7 @@
             }
             else
             {
-                <form action="/cart/add" method="post" class="buy-form" data-buy-form data-variants="@variantJson" data-type="@type.ToString().ToLowerInvariant()">
+                <form action="/cart/add" method="post" class="buy-form" data-buy-form data-variants="@variantJson" data-type="@type.ToString().ToLowerInvariant()" data-stock-watch="@watchIds">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="returnUrl" value="@here" />
 
@@ -139,7 +145,7 @@
                     <p class="stock-msg" data-stock-msg>
                         @if (defaultOnly)
                         {
-                            @(single!.Stock == 0 ? "Out of stock" : single.Stock <= 5 ? $"Only {single.Stock} left" : "In stock")
+                            @(single!.Stock == 0 ? "Out of stock" : singleHeld ? "Another customer is completing the purchase. Please wait a few minutes." : single.Stock <= 5 ? $"Only {single.Stock} left" : "In stock")
                         }
                     </p>
 
@@ -150,7 +156,7 @@
                             <button type="button" class="qty-btn" data-qty-step="1" aria-label="One more">+</button>
                         </div>
                         <button type="submit" class="btn btn-primary add-btn" data-add-btn
-                                disabled="@(defaultOnly && single!.Stock == 0)">Add to cart</button>
+                                disabled="@(defaultOnly && (single!.Stock == 0 || singleHeld))">Add to cart</button>
                     </div>
                 </form>
             }
@@ -191,7 +197,13 @@
                 <section class="details-block">
                     <h2>The scent</h2>
                     <p class="muted scent-meta">
-                        <a href="@ShopUrl("fragranceFamily", fd.FragranceFamily)" title="More @fd.FragranceFamily fragrances">@fd.FragranceFamily family</a>
+                        @{ var familyList = Notes(fd.FragranceFamily).ToList(); }
+                        @for (var i = 0; i < familyList.Count; i++)
+                        {
+                            if (i > 0) { <span>&amp;</span> }
+                            <a href="@ShopUrl("fragranceFamily", familyList[i])" title="More @familyList[i] fragrances">@familyList[i]</a>
+                        }
+                        <span>@(familyList.Count > 1 ? "families" : "family")</span>
                         @foreach (var season in Notes(fd.Season))
                         {
                             <span>·</span> <a href="@ShopUrl("season", season)" title="More fragrances for @season">@season</a>
@@ -252,4 +264,6 @@
 
 @section Scripts {
     <script src="~/js/shop.js" asp-append-version="true"></script>
+    <script src="~/lib/signalr/signalr.min.js"></script>
+    <script src="~/js/stock-live.js" asp-append-version="true"></script>
 }

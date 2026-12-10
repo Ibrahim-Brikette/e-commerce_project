@@ -102,9 +102,8 @@ public class ProductFormViewModel : IValidatableObject
     public string? Fit { get; set; }
 
     // Fragrance details
-    [StringLength(100)]
     [Display(Name = "Fragrance family")]
-    public string? FragranceFamily { get; set; }
+    public List<string> FragranceFamilies { get; set; } = new();
     [StringLength(300, ErrorMessage = "At most 300 characters.")]
     [Display(Name = "Top notes")]
     public string? TopNotes { get; set; }

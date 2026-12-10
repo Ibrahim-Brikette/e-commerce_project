@@ -31,11 +31,13 @@ public class CheckoutController : Controller
     private readonly IPaymentService _payments;
     private readonly IProfileService _profile;
     private readonly IOrderViewService _orderViews;
+    private readonly IStockHoldService _holds;
     private readonly ILogger<CheckoutController> _logger;
 
     public CheckoutController(IShopCartService cart, IAddressService addresses, IOrderService orders, IPaymentService payments,
-        IProfileService profile, IOrderViewService orderViews, ILogger<CheckoutController> logger)
+        IProfileService profile, IOrderViewService orderViews, IStockHoldService holds, ILogger<CheckoutController> logger)
     {
+        _holds = holds;
         _cart = cart;
         _addresses = addresses;
         _orders = orders;
@@ -52,6 +54,7 @@ public class CheckoutController : Controller
     {
         var model = await BuildAsync(null);
         if (RedirectIfCartNotReady(model) is { } back) return back;
+        await HoldAsync(model);
         return View(model);
     }
 
@@ -177,8 +180,15 @@ public class CheckoutController : Controller
     {
         var model = await BuildAsync(form);
         if (RedirectIfCartNotReady(model) is { } back) return back;
+        await HoldAsync(model);
         return View("Index", model);
     }
+
+    // Opening the checkout holds the cart's items for 5 minutes, so nobody else can buy them meanwhile.
+    // A line another customer is holding is shown as "please wait" and the order button stays off.
+    private async Task HoldAsync(CheckoutViewModel model) =>
+        model.Holds = await _holds.HoldCartAsync(UserId,
+            model.Cart.Lines.Where(l => l.Available).Select(l => (l.VariantId, l.Quantity)).ToList());
 
     private IActionResult? RedirectIfCartNotReady(CheckoutViewModel model)
     {

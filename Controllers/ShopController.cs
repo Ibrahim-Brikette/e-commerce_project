@@ -1,4 +1,4 @@
-using e_commerce.Infrastructure;
+﻿using e_commerce.Infrastructure;
 using e_commerce.Models.DTOs;
 using e_commerce.Models.DTOs.Auth;
 using e_commerce.Models.ViewModels.Shop;
@@ -18,10 +18,13 @@ public class ShopController : Controller
     private readonly ICatalogService _catalog;
     private readonly IWishListService _wishlist;
 
-    public ShopController(ICatalogService catalog, IWishListService wishlist)
+    private readonly IStockHoldService _holds;
+
+    public ShopController(ICatalogService catalog, IWishListService wishlist, IStockHoldService holds)
     {
         _catalog = catalog;
         _wishlist = wishlist;
+        _holds = holds;
     }
 
     /// <summary>
@@ -132,11 +135,14 @@ public class ShopController : Controller
         }, canSeeInactive: false);
 
         var wishlist = await WishlistAsync();
+        var variants = product.Variants.Where(v => v.IsActive)
+            .OrderBy(v => CatalogLists.SizeRank(v.Size)).ThenBy(v => v.Size).ThenBy(v => v.Color).ToList();
         return View(new ProductPageViewModel
         {
             Product = product,
-            Variants = product.Variants.Where(v => v.IsActive)
-                .OrderBy(v => CatalogLists.SizeRank(v.Size)).ThenBy(v => v.Size).ThenBy(v => v.Color).ToList(),
+            Variants = variants,
+            // Units other customers are buying right now (checkout holds): shown as "please wait", updated live
+            Stock = await _holds.GetStatesAsync(variants.Select(v => v.Id), User.GetUserId()),
             Related = related.Items.Where(p => p.Id != product.Id).Take(4).ToList(),
             Wishlist = wishlist,
             InWishlist = wishlist.Contains(product.Id),
